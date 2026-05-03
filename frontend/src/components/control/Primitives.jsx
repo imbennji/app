@@ -1,5 +1,5 @@
 import React from "react";
-import { cn } from "../lib/utils";
+import { cn } from "../../lib/utils";
 
 /**
  * Tactical button with consistent active/inactive styling. Used across all

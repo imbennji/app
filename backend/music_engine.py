@@ -139,113 +139,177 @@ def build_chord_layer(progression_chords, bars: int, genre: str):
     return notes, chord_events
 
 
-def _gen_kicks(bar: int, rules: dict, is_fill_bar: bool):
-    """Probabilistic kick hits for one bar."""
+def _stability_factor(complexity: str) -> float:
+    """Variation budget per the drum stability spec.
+    simple=10%, medium=18%, complex=25%."""
+    return {"simple": 0.10, "medium": 0.18, "complex": 0.25}.get(complexity, 0.18)
+
+
+def _bar_role(bar: int) -> str:
+    """Bars 1-2 = stable, bar 3 = light variation, bar 4 = fill.
+    Repeats every 4 bars for 8-bar patterns."""
+    pos = bar % 4
+    if pos < 2:
+        return "stable"
+    if pos == 2:
+        return "variation"
+    return "fill"
+
+
+def _role_scale(role: str) -> float:
+    """Multiplier applied to variation amount based on bar role."""
+    return {"stable": 0.25, "variation": 0.7, "fill": 1.0}[role]
+
+
+def _gen_kicks(bar: int, rules: dict, role: str, var_amount: float):
+    """Locked kicks always play; zone kicks are added with min-spacing constraint
+    and capped by `kick_max_per_bar`. No off-grid jitter — patterns must feel tight."""
+    locked = list(rules["kick_locked"])
+    zones = list(rules.get("kick_zones", []))
+    max_per_bar = rules["kick_max_per_bar"]
+    min_spacing = rules["kick_min_spacing"]
+
+    placed = list(locked)
+
+    if zones and role != "stable":
+        # How many zone-kicks to add — scales with variation amount + role.
+        target_count = int(round(len(zones) * var_amount * _role_scale(role) * 4))
+        target_count = min(target_count, max_per_bar - len(placed))
+        if target_count > 0:
+            shuffled = random.sample(zones, len(zones))
+            for z in shuffled:
+                if len(placed) - len(locked) >= target_count:
+                    break
+                if all(abs(z - p) >= min_spacing for p in placed):
+                    placed.append(z)
+
+    placed.sort()
     out = []
-    base = list(rules["kick_base"])
-    pool = list(rules.get("kick_pool", []))
-    density = rules["kick_density"] + (1 if is_fill_bar and pool else 0)
-    if pool and density > 0:
-        base.extend(random.sample(pool, min(density, len(pool))))
-    for ks in base:
-        pos = float(ks)
-        if rules.get("kick_offgrid_chance", 0) > 0 and ks not in rules["kick_base"]:
-            if random.random() < rules["kick_offgrid_chance"]:
-                pos += random.choice([0.25, 0.5, -0.25])
+    for pos in placed:
+        is_locked = pos in locked
         out.append({
             "midi": DRUM_KEYS["kick"], "start": bar * 16 + pos, "duration": 1,
-            "velocity": random.randint(95, 118), "drum_role": "kick",
+            "velocity": random.randint(108, 120) if is_locked else random.randint(88, 102),
+            "drum_role": "kick",
         })
     return out
 
 
-def _gen_snare(bar: int, rules: dict, is_late_bar: bool):
-    """Snare/clap downbeats + ghosts + late-bar fill."""
-    out = []
+def _gen_snare(bar: int, rules: dict, role: str, var_amount: float):
+    """Snare locked to backbeat positions (no double hits). Ghost notes only on
+    fill/variation bars, low velocity (<40% of 127), never on locked positions."""
     snare_role = rules.get("snare_role", "snare")
     snare_midi = DRUM_KEYS["clap"] if snare_role == "clap" else DRUM_KEYS["snare"]
-    for sp in rules["snare_positions"]:
+    out = []
+    for pos in rules["snare_locked"]:
         out.append({
-            "midi": snare_midi, "start": bar * 16 + sp, "duration": 1,
-            "velocity": random.randint(95, 115), "drum_role": snare_role,
+            "midi": snare_midi, "start": bar * 16 + pos, "duration": 1,
+            "velocity": random.randint(100, 115), "drum_role": snare_role,
         })
-    for gp in rules.get("snare_ghost_pool", []):
-        if random.random() < rules.get("ghost_chance", 0):
+
+    if role == "stable":
+        return out
+
+    pool = [p for p in rules.get("ghost_pool", []) if p not in rules["snare_locked"]]
+    max_ghost = rules.get("ghost_max_per_bar", 0)
+    if not pool or max_ghost <= 0:
+        return out
+
+    target = int(round(len(pool) * var_amount * _role_scale(role) * 3))
+    target = min(target, max_ghost)
+    if target > 0:
+        for g in random.sample(pool, min(target, len(pool))):
             out.append({
-                "midi": snare_midi, "start": bar * 16 + gp, "duration": 0.5,
-                "velocity": random.randint(35, 55), "drum_role": snare_role,
+                "midi": snare_midi, "start": bar * 16 + g, "duration": 0.5,
+                "velocity": random.randint(28, 48),  # <40% of 127
+                "drum_role": snare_role,
             })
-    if is_late_bar and random.random() < 0.35:
-        out.append({
-            "midi": snare_midi, "start": bar * 16 + 14.5, "duration": 0.5,
-            "velocity": random.randint(50, 70), "drum_role": snare_role,
-        })
     return out
 
 
-def _hat_steps(rules: dict, hat_div: int):
-    """Resolve which 1/16 grid steps the hi-hat plays this pattern."""
+def _hat_base_steps(rules: dict):
+    """Resolve the locked hi-hat resolution per genre."""
     if rules.get("hat_offbeat_only"):
         return [2, 6, 10, 14]
-    if hat_div == 8:
-        return list(range(0, 16, 2))
-    if hat_div == 16:
-        return list(range(0, 16))
-    return [s / 2 for s in range(0, 32)]  # 1/32
+    base = rules.get("hat_base", "1/8")
+    if base == "1/16":
+        return list(range(16))
+    return list(range(0, 16, 2))
 
 
-def _gen_hats(bar: int, rules: dict, hat_div: int, is_fill_bar: bool):
+def _gen_hats(bar: int, rules: dict, role: str, var_amount: float):
+    """Locked hi-hat base pattern + optional rolls only on fill bars.
+    Rolls: max 1-2 per bar, max length 1 beat (4 sixteenths), no overlap."""
     out = []
-    jitter = rules.get("hat_velocity_jitter", 10)
-    for s in _hat_steps(rules, hat_div):
-        on_beat = (float(s) % 4 == 0)
-        base_vel = 75 if on_beat else 58
-        v = max(40, min(110, base_vel + random.randint(-jitter, jitter)))
+    for s in _hat_base_steps(rules):
+        on_beat = (s % 4 == 0)
+        base_vel = 78 if on_beat else 60
+        v = max(45, min(105, base_vel + random.randint(-5, 5)))
         out.append({
             "midi": DRUM_KEYS["hat"], "start": bar * 16 + s, "duration": 0.5,
             "velocity": v, "drum_role": "hat",
         })
-    if is_fill_bar and not rules.get("hat_offbeat_only"):
-        roll_start = random.choice([12, 13, 14])
-        for r in (0, 0.5, 1, 1.5, 2):
-            pos = roll_start + r
-            if pos < 16:
+
+    if role != "fill":
+        return out
+    max_rolls = rules.get("hat_roll_max_per_bar", 0)
+    zones = list(rules.get("hat_roll_zones", []))
+    if max_rolls <= 0 or not zones:
+        return out
+
+    # Probability of any roll happening this bar scales with var_amount.
+    if random.random() > min(0.85, 0.4 + var_amount * 2):
+        return out
+
+    num_rolls = 1 if max_rolls == 1 or var_amount < 0.20 else random.choice([1, 2])
+    placed_starts = []
+    for _ in range(num_rolls):
+        candidates = [z for z in zones if all(abs(z - r) >= 4 for r in placed_starts)]
+        if not candidates:
+            break
+        start_step = random.choice(candidates)
+        placed_starts.append(start_step)
+        # Roll: 3-4 sub-hits at 1/32 spacing within max 1 beat (4 sixteenths).
+        sub_hits = random.choice([3, 4])
+        for i in range(sub_hits):
+            pos = start_step + i * 0.5
+            if pos < 16 and pos < start_step + 4:
                 out.append({
                     "midi": DRUM_KEYS["hat"], "start": bar * 16 + pos, "duration": 0.5,
-                    "velocity": 50 + int(r * 10), "drum_role": "hat",
+                    "velocity": min(95, 55 + i * 8), "drum_role": "hat",
                 })
     return out
 
 
 def _gen_open_hats(bar: int, rules: dict):
+    """Open hats are part of the locked groove (no random placement)."""
     return [{
-        "midi": DRUM_KEYS["open_hat"], "start": bar * 16 + op, "duration": 1,
+        "midi": DRUM_KEYS["open_hat"], "start": bar * 16 + p, "duration": 1,
         "velocity": random.randint(60, 80), "drum_role": "open_hat",
-    } for op in rules.get("open_hat_positions", [])]
+    } for p in rules.get("open_hat_locked", [])]
 
 
-def _gen_perc(bar: int, rules: dict, is_fill_bar: bool):
-    out = []
-    perc_chance = rules.get("perc_chance", 0)
-    if is_fill_bar:
-        perc_chance = min(0.85, perc_chance + 0.3)
-    if perc_chance <= 0 or not rules.get("perc_pool"):
-        return out
-    num_perc = 2 if is_fill_bar and random.random() < 0.5 else 1
-    for _ in range(num_perc):
-        if random.random() < perc_chance:
-            pp = random.choice(rules["perc_pool"])
-            out.append({
-                "midi": DRUM_KEYS["perc"], "start": bar * 16 + pp, "duration": 0.5,
-                "velocity": random.randint(50, 75), "drum_role": "perc",
-            })
-    return out
+def _gen_perc(bar: int, rules: dict, role: str, var_amount: float):
+    """Light percussion fills, scaled by variation amount and role."""
+    pool = list(rules.get("perc_pool", []))
+    max_per_bar = rules.get("perc_max_per_bar", 0)
+    if not pool or max_per_bar <= 0 or role == "stable":
+        return []
+    target = int(round(len(pool) * var_amount * _role_scale(role) * 2))
+    target = min(target, max_per_bar)
+    if target <= 0:
+        return []
+    return [{
+        "midi": DRUM_KEYS["perc"], "start": bar * 16 + p, "duration": 0.5,
+        "velocity": random.randint(50, 75), "drum_role": "perc",
+    } for p in random.sample(pool, min(target, len(pool)))]
 
 
-def _gen_808(bar: int, chord, is_fill_bar: bool):
+def _gen_808(bar: int, chord, role: str):
+    """Sub-bass follows chord root. Splits in two only on fill bars."""
     root = chord["midi_notes"][0] % 12
     sub_pitch = 24 + root
-    if is_fill_bar and random.random() < 0.5:
+    if role == "fill" and random.random() < 0.4:
         return [
             {"midi": sub_pitch, "start": bar * 16, "duration": 9,
              "velocity": 110, "drum_role": "808"},
@@ -258,27 +322,32 @@ def _gen_808(bar: int, chord, is_fill_bar: bool):
     }]
 
 
-def build_drum_layer(genre: str, bars: int, progression_chords=None):
-    """Probabilistic genre-aware drum generator. Each call samples from genre
-    rules so output differs every time but stays genre-correct. Bars 1-2 are
-    core groove; bar 3 adds variation; bar 4 (and last bar of every 4-bar group
-    in 8-bar mode) adds fills.
+def build_drum_layer(genre: str, bars: int, progression_chords=None, complexity: str = "medium"):
+    """Stability-first drum generator.
+
+    Each genre has a FIXED base pattern (locked kicks, locked snare, locked hats).
+    Variation is constrained:
+      * 10/18/25% variation budget for simple/medium/complex.
+      * Bars 1-2 stable, bar 3 light variation, bar 4 fills.
+      * Kicks respect min-spacing and per-bar caps.
+      * Snare never doubles on locked positions; ghost notes <40% velocity.
+      * Hat rolls only on fill bars, max 1-2/bar, max length 1 beat, no overlap.
     """
     rules = GENRE_DRUM_RULES.get(genre, GENRE_DRUM_RULES["pop"])
-    hat_div = random.choices(rules["hat_density_options"], rules["hat_density_weights"])[0]
+    base_var = _stability_factor(complexity)
 
     notes = []
     for bar in range(bars):
-        is_fill_bar = (bar % 4 == 3)
-        is_late_bar = (bar % 4 >= 2)
-        notes.extend(_gen_kicks(bar, rules, is_fill_bar))
-        notes.extend(_gen_snare(bar, rules, is_late_bar))
-        notes.extend(_gen_hats(bar, rules, hat_div, is_fill_bar))
+        role = _bar_role(bar)
+        var_amount = base_var
+        notes.extend(_gen_kicks(bar, rules, role, var_amount))
+        notes.extend(_gen_snare(bar, rules, role, var_amount))
+        notes.extend(_gen_hats(bar, rules, role, var_amount))
         notes.extend(_gen_open_hats(bar, rules))
-        notes.extend(_gen_perc(bar, rules, is_fill_bar))
+        notes.extend(_gen_perc(bar, rules, role, var_amount))
         if rules.get("uses_808") and progression_chords:
             chord = progression_chords[bar % len(progression_chords)]
-            notes.extend(_gen_808(bar, chord, is_fill_bar))
+            notes.extend(_gen_808(bar, chord, role))
 
     notes.sort(key=lambda n: (n["start"], n["midi"]))
     return notes

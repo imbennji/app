@@ -1,21 +1,13 @@
 import React from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { Slider } from "./ui/slider";
 import { Switch } from "./ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
-import { Sparkles, Wand2, Lock, Shuffle, AudioWaveform } from "lucide-react";
+import { Sparkles, Wand2, Lock, AudioWaveform } from "lucide-react";
 import { cn } from "../lib/utils";
-
-const Section = ({ title, children, testid }) => (
-  <div className="border-b border-zinc-800/70 pb-5 mb-5 last:border-b-0 last:mb-0 last:pb-0" data-testid={testid}>
-    <div className="text-[10px] font-mono-tech tracking-[0.18em] text-zinc-500 mb-3 uppercase">{title}</div>
-    <div className="space-y-3">{children}</div>
-  </div>
-);
-
-const FieldLabel = ({ children }) => (
-  <div className="text-xs text-zinc-400 font-medium">{children}</div>
-);
+import { Section, FieldLabel, TacticalButton } from "./control/Primitives";
+import GenreSection from "./control/GenreSection";
+import TempoSection from "./control/TempoSection";
+import GrooveSection from "./control/GrooveSection";
 
 export default function ControlPanel({
   options, params, setParams, onGenerate, generating
@@ -23,53 +15,24 @@ export default function ControlPanel({
   if (!options) return null;
   const update = (k, v) => setParams({ ...params, [k]: v });
 
-  const filteredKeys = options.keys;
   const genreObj = options.genres.find((g) => g.id === params.genre) || options.genres[0];
-  const bpmMin = genreObj.bpm_range[0];
-  const bpmMax = genreObj.bpm_range[1];
 
   return (
     <aside className="h-full overflow-y-auto p-5 bg-[#0c0c0e] border-r border-zinc-800/70" data-testid="control-panel">
-      {/* Genre */}
-      <Section title="Genre" testid="section-genre">
-        <div className="grid grid-cols-2 gap-2">
-          {options.genres.map((g) => (
-            <button
-              key={g.id}
-              data-testid={`genre-${g.id}`}
-              onClick={() => update("genre", g.id)}
-              className={cn(
-                "px-3 py-2.5 text-left border font-mono-tech text-xs uppercase tracking-wider btn-tactical rounded-tactical",
-                params.genre === g.id
-                  ? "bg-cyan-400/10 border-cyan-400 text-cyan-300"
-                  : "bg-transparent border-zinc-800 text-zinc-300 hover:border-zinc-600"
-              )}
-            >
-              <div className="font-bold">{g.id}</div>
-              <div className="text-[9px] text-zinc-500 mt-0.5">{g.bpm_range[0]}–{g.bpm_range[1]} BPM</div>
-            </button>
-          ))}
-        </div>
-        <div className="text-[10px] text-zinc-600 italic font-mono-tech">{genreObj.description}</div>
-      </Section>
+      <GenreSection
+        genres={options.genres}
+        current={params.genre}
+        onChange={(v) => update("genre", v)}
+        currentGenreObj={genreObj}
+      />
 
-      {/* BPM */}
-      <Section title="Tempo" testid="section-bpm">
-        <div className="flex items-center justify-between">
-          <FieldLabel>BPM</FieldLabel>
-          <span className="font-mono-tech text-cyan-300 text-base font-bold" data-testid="bpm-display">
-            {params.bpm || genreObj.default_bpm}
-          </span>
-        </div>
-        <Slider
-          data-testid="bpm-slider"
-          min={bpmMin}
-          max={bpmMax}
-          step={1}
-          value={[params.bpm || genreObj.default_bpm]}
-          onValueChange={(v) => update("bpm", v[0])}
-        />
-      </Section>
+      <TempoSection
+        bpm={params.bpm}
+        min={genreObj.bpm_range[0]}
+        max={genreObj.bpm_range[1]}
+        defaultBpm={genreObj.default_bpm}
+        onChange={(v) => update("bpm", v)}
+      />
 
       {/* Key */}
       <Section title="Key & Mood" testid="section-key">
@@ -88,7 +51,7 @@ export default function ControlPanel({
               <SelectValue placeholder="Select key" />
             </SelectTrigger>
             <SelectContent>
-              {filteredKeys.map((k) => (
+              {options.keys.map((k) => (
                 <SelectItem key={k.name} value={k.name} data-testid={`key-${k.name.replace(/\s/g, '-')}`} className="font-mono-tech">
                   <div>
                     <div className="font-bold">{k.name}</div>
@@ -103,19 +66,15 @@ export default function ControlPanel({
         <FieldLabel>Mood</FieldLabel>
         <div className="grid grid-cols-3 gap-1.5">
           {options.moods.map((m) => (
-            <button
+            <TacticalButton
               key={m}
-              data-testid={`mood-${m}`}
+              testid={`mood-${m}`}
+              size="sm"
+              active={params.mood === m}
               onClick={() => update("mood", m)}
-              className={cn(
-                "py-1.5 text-[10px] font-mono-tech uppercase tracking-wider border btn-tactical rounded-tactical",
-                params.mood === m
-                  ? "bg-cyan-400/10 border-cyan-400 text-cyan-300"
-                  : "bg-transparent border-zinc-800 text-zinc-400 hover:border-zinc-600"
-              )}
             >
               {m}
-            </button>
+            </TacticalButton>
           ))}
         </div>
       </Section>
@@ -156,36 +115,29 @@ export default function ControlPanel({
         <FieldLabel>Bars</FieldLabel>
         <div className="grid grid-cols-2 gap-2">
           {options.bar_options.map((b) => (
-            <button
+            <TacticalButton
               key={b}
-              data-testid={`bars-${b}`}
+              testid={`bars-${b}`}
+              active={params.bars === b}
               onClick={() => update("bars", b)}
-              className={cn(
-                "py-2 text-xs font-mono-tech border btn-tactical rounded-tactical",
-                params.bars === b ? "bg-cyan-400/10 border-cyan-400 text-cyan-300" : "border-zinc-800 text-zinc-400 hover:border-zinc-600"
-              )}
             >
               {b} BARS
-            </button>
+            </TacticalButton>
           ))}
         </div>
 
         <FieldLabel>Complexity</FieldLabel>
         <div className="grid grid-cols-3 gap-1.5">
           {options.complexities.map((c) => (
-            <button
+            <TacticalButton
               key={c}
-              data-testid={`complexity-${c}`}
+              testid={`complexity-${c}`}
+              size="sm"
+              active={params.complexity === c}
               onClick={() => update("complexity", c)}
-              className={cn(
-                "py-1.5 text-[10px] font-mono-tech uppercase tracking-wider border btn-tactical rounded-tactical",
-                params.complexity === c
-                  ? "bg-cyan-400/10 border-cyan-400 text-cyan-300"
-                  : "border-zinc-800 text-zinc-400 hover:border-zinc-600"
-              )}
             >
               {c}
-            </button>
+            </TacticalButton>
           ))}
         </div>
 
@@ -244,31 +196,12 @@ export default function ControlPanel({
         </div>
       </Section>
 
-      {/* Groove */}
-      <Section title="Groove" testid="section-groove">
-        <div className="flex items-center justify-between">
-          <FieldLabel>Humanize</FieldLabel>
-          <Switch
-            data-testid="humanize-switch"
-            checked={params.humanize}
-            onCheckedChange={(v) => update("humanize", v)}
-          />
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <FieldLabel>Swing</FieldLabel>
-            <span className="font-mono-tech text-cyan-300 text-xs" data-testid="swing-display">{Math.round((params.swing || 0) * 100)}%</span>
-          </div>
-          <Slider
-            data-testid="swing-slider"
-            min={0}
-            max={0.5}
-            step={0.02}
-            value={[params.swing || 0]}
-            onValueChange={(v) => update("swing", v[0])}
-          />
-        </div>
-      </Section>
+      <GrooveSection
+        humanize={params.humanize}
+        swing={params.swing}
+        onChangeHumanize={(v) => update("humanize", v)}
+        onChangeSwing={(v) => update("swing", v)}
+      />
 
       <button
         data-testid="generate-button"

@@ -1,5 +1,6 @@
 import React from "react";
-import { Play, Square, Download, History as HistoryIcon, Repeat, Share2, ChevronDown, FileMusic, FileArchive, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Play, Square, Download, History as HistoryIcon, Repeat, Share2, ChevronDown, FileMusic, FileArchive, RefreshCw, BookOpenText } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Switch } from "./ui/switch";
 import { LAYER_COLORS, LAYER_LABELS } from "../lib/constants";
@@ -135,6 +136,14 @@ export default function Transport({
         >
           <HistoryIcon size={14} strokeWidth={1.5} /> History
         </button>
+
+        <Link
+          to="/wiki"
+          data-testid="wiki-open-button"
+          className="px-3 h-10 flex items-center gap-2 border border-zinc-800 text-zinc-300 hover:border-cyan-400 hover:text-cyan-300 btn-tactical font-mono-tech text-xs uppercase tracking-wider rounded-tactical"
+        >
+          <BookOpenText size={14} strokeWidth={1.5} /> Wiki
+        </Link>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

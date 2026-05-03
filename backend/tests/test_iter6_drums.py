@@ -72,20 +72,69 @@ class TestVariation:
         unique = len(set(signatures))
         assert unique >= 3, f"expected at least 3 distinct kick patterns out of 5, got {unique}: {signatures}"
 
-    def test_trap_offgrid_kicks(self):
-        # 10 runs to reliably observe off-grid bounce
-        found_offgrid = False
+    def test_trap_kicks_stay_on_grid(self):
+        """Stability spec: kicks never go off-grid (no random .25/.75 jitter)."""
         for _ in range(10):
             p = _gen(genre="trap")
             for n in p["layers"]["drums"]:
                 if n.get("drum_role") == "kick":
-                    frac = n["start"] - int(n["start"])
-                    if abs(frac - 0.25) < 0.01 or abs(frac - 0.5) < 0.01 or abs(frac - 0.75) < 0.01:
-                        found_offgrid = True
-                        break
-            if found_offgrid:
+                    pos_in_bar = n["start"] % 16
+                    # All kicks must land on integer 1/16 grid steps
+                    assert abs(pos_in_bar - round(pos_in_bar)) < 0.01, (
+                        f"trap kick off-grid at {n['start']} (pos_in_bar={pos_in_bar})")
+
+    def test_trap_kick_min_spacing(self):
+        """Stability spec: minimum 1/8 (=2 sixteenths) between kicks within a bar."""
+        for _ in range(10):
+            p = _gen(genre="trap", complexity="complex")
+            kicks_by_bar = {}
+            for n in p["layers"]["drums"]:
+                if n.get("drum_role") == "kick":
+                    bar = int(n["start"] // 16)
+                    kicks_by_bar.setdefault(bar, []).append(n["start"] % 16)
+            for bar, ks in kicks_by_bar.items():
+                ks.sort()
+                for a, b in zip(ks, ks[1:]):
+                    assert b - a >= 2, f"trap kicks too close in bar {bar}: {ks}"
+
+    def test_trap_max_kicks_per_bar(self):
+        """Trap: max 5 kicks per bar."""
+        for _ in range(5):
+            p = _gen(genre="trap", complexity="complex")
+            kicks_by_bar = {}
+            for n in p["layers"]["drums"]:
+                if n.get("drum_role") == "kick":
+                    bar = int(n["start"] // 16)
+                    kicks_by_bar[bar] = kicks_by_bar.get(bar, 0) + 1
+            for bar, cnt in kicks_by_bar.items():
+                assert cnt <= 5, f"trap bar {bar} has {cnt} kicks (max 5)"
+
+    def test_trap_snare_only_beat3(self):
+        """Stability spec: trap snare locked on beat 3 only (step 8)."""
+        p = _gen(genre="trap", bars=4)
+        # Main snares (high velocity); ghosts allowed off main beats but trap has none on locked
+        for n in p["layers"]["drums"]:
+            if n.get("drum_role") == "snare" and n["velocity"] >= 80:
+                pos_in_bar = n["start"] % 16
+                assert pos_in_bar == 8, f"trap main snare at non-beat-3 position {pos_in_bar}"
+
+    def test_bars_1_2_stable(self):
+        """Stability spec: bars 1-2 contain no zone kicks (only locked positions)."""
+        # Run multiple times; with locked-only on stable bars trap should always have just kick at 0
+        all_stable_match = True
+        for _ in range(8):
+            p = _gen(genre="trap", complexity="complex", bars=4)
+            for bar in (0, 1):
+                kicks_in_bar = [n["start"] % 16 for n in p["layers"]["drums"]
+                                if n.get("drum_role") == "kick"
+                                and bar * 16 <= n["start"] < (bar + 1) * 16]
+                # Only the locked beat-1 kick should appear in stable bars
+                if kicks_in_bar != [0]:
+                    all_stable_match = False
+                    break
+            if not all_stable_match:
                 break
-        assert found_offgrid, "no off-grid (fractional) kick positions found across 10 trap generations"
+        assert all_stable_match, "stable bars (1-2) should only have locked kick at step 0"
 
 
 # --- Per-genre rule enforcement ---

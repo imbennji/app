@@ -149,7 +149,7 @@ async def generate(req: GenerateRequest):
     chord_notes, chord_events = build_chord_layer(chord_objs, req.bars, req.genre)
     pad_notes = build_pad_layer(chord_objs, req.bars)
     texture_notes = build_texture_layer(chord_objs, req.bars)
-    drum_notes = build_drum_layer(req.genre, req.bars, chord_objs) if req.drums_enabled else []
+    drum_notes = build_drum_layer(req.genre, req.bars, chord_objs, req.complexity) if req.drums_enabled else []
 
     scale_pcs_list = _scale_pcs(key["root"], key["scale"])
     chord_top = max(c["midi_notes"][-1] for c in chord_objs)
@@ -330,7 +330,7 @@ async def _do_remix(src, key, pattern_id, layer):
     elif layer == "chords":
         chord_objs = _remix_chords(src, key, key_root_midi, new_layers)
     elif layer == "drums":
-        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], chord_objs)
+        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], chord_objs, src.get("complexity", "medium"))
 
     new_pattern = {
         **src,
@@ -399,7 +399,7 @@ def _remix_chords(src, key, key_root_midi, new_layers):
     new_layers["pad"] = build_pad_layer(new_chord_objs, src["bars"])
     new_layers["texture"] = build_texture_layer(new_chord_objs, src["bars"])
     if src.get("drums_enabled"):
-        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], new_chord_objs)
+        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], new_chord_objs, src.get("complexity", "medium"))
     src["progression_roman"] = new_roman
     src["chords"] = [
         {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}
