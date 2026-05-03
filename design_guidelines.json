@@ -1,0 +1,108 @@
+{
+  "theme_and_archetype": {
+    "theme": "dark",
+    "archetype": "Archetype 2: The Performance Pro (Adapted for Audio Studio)",
+    "reasoning": "A music production tool demands a 'Command-center focus'. The interface must prioritize deep matte darks (Obsidian/Carbon) to reduce eye strain during long sessions, paired with high-visibility tactical accents (Cyan/Orange) for active states and MIDI data visualization. It should feel like a piece of high-end studio hardware."
+  },
+  "typography": {
+    "rules": {
+      "headings": {
+        "family": "Outfit",
+        "weight": "font-bold to font-black",
+        "usage": "Use for primary app branding, empty state titles, and major section headers. Keep letter spacing tight (tracking-tight)."
+      },
+      "body": {
+        "family": "Manrope",
+        "weight": "font-normal to font-medium",
+        "usage": "Use for all standard UI labels, tooltips, and readable text blocks."
+      },
+      "data_and_controls": {
+        "family": "JetBrains Mono",
+        "weight": "font-medium",
+        "usage": "MANDATORY for all numerical values (BPM, key, octave), chord names, timeline ticks, and parameter readouts. Enhances the technical 'DAW' feel."
+      }
+    }
+  },
+  "color_palette": {
+    "backgrounds": {
+      "app": "#09090B",
+      "surface": "#121214",
+      "surface_raised": "#1C1C1F",
+      "surface_overlay": "rgba(28, 28, 31, 0.7)"
+    },
+    "borders": {
+      "default": "#27272A",
+      "focus": "#00E5FF",
+      "divider": "#1F1F22"
+    },
+    "text": {
+      "primary": "#F4F4F5",
+      "secondary": "#A1A1AA",
+      "muted": "#71717A",
+      "accent": "#00E5FF"
+    },
+    "accents": {
+      "primary": "#00E5FF",
+      "primary_hover": "#33EEFF",
+      "warning": "#FFB800",
+      "danger": "#FF3B30",
+      "success": "#34C759",
+      "midi_notes": {
+        "chords": "#3B82F6",
+        "main_melody": "#00E5FF",
+        "counter_melody": "#A855F7",
+        "pad": "#F97316",
+        "texture": "#EAB308"
+      }
+    }
+  },
+  "layout_strategy": {
+    "mode": "MODE B: THE CONTROL ROOM GRID",
+    "spacing": "Tight (gap-4 or gap-6) for tool interface.",
+    "structure": {
+      "sidebar": "Left column (approx 320px on desktop) housing all generation parameters (Genre, Key, Mood, Complexity, Swing).",
+      "main_stage": "Center/Right area taking up remaining space. Top section for Global Timeline/Audio Controls. Middle section for the massive Piano Roll (The Hero). Bottom section for Sound Design Suggestions & Multi-layer toggles.",
+      "alignment": "Optical alignment is critical. No center-aligned text in control panels. Left-align everything except specific toggle groups."
+    },
+    "surfaces": "Retro-Futurism/Technical Look. Use flat solid backgrounds with sharp 1px borders. NO soft shadows. Use 'border-zinc-800/50' to expose the grid skeleton."
+  },
+  "component_rules": {
+    "buttons": "Sharp radius (rounded-sm or rounded-none). Tactical feel. Primary buttons use bright cyan bg with dark text. Secondary buttons use transparent bg with 1px solid border and hover state.",
+    "sliders": "Must look like mixer faders or studio hardware. Use Shadcn Slider but style the track dark and the progress bar/thumb with the primary accent color.",
+    "piano_roll": "The centerpiece. Must have a dark grid background (border-zinc-800). Use 'border-collapse' style. MIDI notes must be solid color blocks with subtle rounded corners (rounded-sm) and a slightly lighter left border to simulate 3D piano roll notes.",
+    "glassmorphism": "Use ONLY for floating context menus, tooltips, or the header navigation over the piano roll: bg-black/60 with backdrop-blur-xl and a 1px border-white/10.",
+    "testing": "All interactive elements MUST include data-testid (e.g., data-testid='generate-midi-button')."
+  },
+  "motion_interactions": {
+    "hover_states": "Snappy. Minimal transition times (100ms) to feel responsive like native software.",
+    "focus_states": "High contrast ring (ring-2 ring-cyan-500 ring-offset-2 ring-offset-[#09090B]) for keyboard accessibility.",
+    "loading": "Use an ASCII-style loader or a simulated audio spectrum equalizer animation instead of a standard spinner."
+  },
+  "icons": {
+    "library": "lucide-react",
+    "style": "Use 1.5px stroke width. Keep them technical and unambiguous."
+  },
+  "media_urls": {
+    "textures": [
+      {
+        "url": "https://images.unsplash.com/photo-1655931546508-9f948f52e079?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2ODh8MHwxfHNlYXJjaHwyfHxtdXNpYyUyMHByb2R1Y2VyJTIwc3R1ZGlvJTIwZGFya3xlbnwwfHx8fDE3Nzc3OTk1ODN8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Black audio mixer interface",
+        "category": "background_texture",
+        "usage": "Use as a highly darkened, extremely low opacity (5-10%) background image for empty states or the main app wrapper to give a subtle 'studio hardware' texture."
+      },
+      {
+        "url": "https://images.pexels.com/photos/5749200/pexels-photo-5749200.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Dimly lit professional studio",
+        "category": "hero_placeholder",
+        "usage": "Use for the 'Welcome/Onboarding' modal before the user enters the main generator workspace."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Build the app as a single-page 'Dashboard' layout. No long scrolling marketing pages.",
+    "The Piano Roll must be built using raw HTML/Tailwind grids or a Canvas element if possible, displaying layers with distinct colors.",
+    "Use Tone.js for the audio preview engine.",
+    "Ensure the Genre selector automatically maps to specific BPM ranges (e.g., House = 120-130, Trap = 130-150).",
+    "Replace Shadcn's default 'Vercel-like' soft rounded corners with sharp, tactical 2px-4px radius (rounded-sm) to match the studio DAW aesthetic."
+  ]
+}
