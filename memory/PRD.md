@@ -9,7 +9,20 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
-## Implemented (Feb 03, 2026)
+## Implemented (Feb 03, 2026 — v1.1)
+### Iteration 2 features
+- **7th-chord toggle (`extended_harmony`)** — upgrades triads to maj7/min7/dom7/m7b5 (dominant-7 on V, m7b5 on vii°)
+- **Per-chord rhythmic variation** — each genre has `chord_variations` array; bar 4 differs subtly from bars 1-3 for tension before loop
+- **Drum pattern generator** — genre-matched groove (kick/snare/clap/hat/open-hat) on GM channel 9; trap triplet hats, house 4-on-floor + clap, techno driving kick, pop backbeat
+- **Shareable URLs** — `?id=<uuid>` query param; copy-to-clipboard share button; auto-load on page mount
+- **DAW export presets** — Download dropdown: "Combined .mid" (FL Studio drag-once) or "Per-Layer .zip" (Ableton/Logic; one .mid per layer + combined)
+- **Drums layer** added to UI (red `#EF4444`), Tone.js drum kit (Membrane/Noise/Metal synths), 6th sound-design card
+
+### Iteration 1 (MVP)
+- Music theory engine: 12 keys, 4 genres, 5 moods, smooth voice-leading via inversions
+- Hybrid AI: Strict / Balanced / Creative modes (Claude Sonnet 4.5)
+- 5 melody layers + chord layer + (now) drum layer
+- Multi-track MIDI export, MongoDB history
 ### Backend
 - Music theory engine: 12 keys (Major/Natural Minor) with emotional tags, 4 genres with BPM ranges & rhythm grids
 - 4-chord roman-numeral progressions per mood (sad/dark/happy/ambient/aggressive)
@@ -36,19 +49,16 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - `DELETE /api/history/{id}`
 
 ## P1 Backlog (next iteration)
-- Per-chord rhythm variation (humanized chord stabs in trap/pop)
-- 7th-chord & extended harmony toggle
-- MIDI velocity curve editor
-- Drag-to-rearrange chord progression
-- Export individual layer .mid files (zip)
+- MIDI velocity curve / step editor in piano roll
+- Chord substitution suggestions (tritone, secondary dominants)
 - Tempo-tap (BPM by tap)
+- Save favorites / star patterns
 
 ## P2 Backlog
 - User accounts + favourites
-- Shareable pattern URLs (?id=)
-- DAW-specific export presets (FL Studio, Ableton, Logic)
-- Drum pattern generator (kick/snare/hat to match groove)
+- Remix-from-existing (load a pattern, regenerate one layer)
 - Real-time collaboration
+- Browser MIDI-out so users can play patterns through external synths
 
 ## Known Limitations
 - AI main melody can take 3-8s in Balanced/Creative modes (LLM latency)
