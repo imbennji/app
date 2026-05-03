@@ -9,7 +9,15 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
-## Implemented (Feb 03, 2026 — v1.4)
+## Implemented (Feb 03, 2026 — v1.5)
+### Iteration 6 features — Drum overhaul
+- **Probabilistic drum generator** — replaced fixed `DRUM_PATTERNS` with `GENRE_DRUM_RULES` that samples from kick pools, snare ghost pools, perc pools and hat-density options each call. Every generation produces a slightly different pattern that still respects genre rules.
+- **Per-genre rules**: trap (off-grid bouncy kicks 1/4 chance shifted by .25/.5, clap+snare layer, 1/16 or 1/32 hats with rolls, 808), hiphop (laid-back 2-kick groove, dusty 2&4 snare, ghost notes 22%, 1/8 or 1/16 hats), pop (clean 1&3 kick, straight 1/8 hats), house (4-on-floor kick, off-beat-only 1/16 hats, clap on 2&4, open hats between kicks), techno (driving 4-on-floor, minimal noise snare, 1/16 metallic hats, industrial perc).
+- **Bar variation** — bar 4 (and last bar of every 4-bar group in 8-bar mode) gets a fill: extra kick, hat roll on last beat, ghost snare/clap on the "+ of 4", optional 2-hit 808 slide.
+- **Velocity jitter** per hit; hat density randomised per pattern from genre-weighted options.
+- **Drum Sound Suggestions** — new top-level `drum_sound_design` field with per-element `{kick, snare, hat, open_hat, perc, 808}` sound descriptions (type/tone/role) tailored per genre (e.g. trap kick = "punchy 808 kick / distorted, long tail", house kick = "deep round kick / warm sub-heavy / 4-on-the-floor").
+- **New "DRUM SOUND SUGGESTIONS" panel** rendered below the existing Sound Design row, with 6 color-coded element cards (kick/snare/hat/open-hat/perc/808-sub).
+
 ### Iteration 5 features
 - **Simplified instrument selector** to piano + guitar families only (5 instruments: piano, electric_piano, rhodes, guitar_acoustic, guitar_clean). Each has a `family` and a `melody_preset` ("bell" for piano, "pluck" for guitar)
 - **Family-aware main melody** — picking a piano-family instrument routes main melody to a bell-style AMSynth + ping-pong delay; picking guitar routes it to Tone.PluckSynth + reverb. Sound design's main_melody.type also updates ("soft bell lead" vs "guitar pluck lead")

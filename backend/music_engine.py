@@ -184,18 +184,18 @@ def build_drum_layer(genre: str, bars: int, progression_chords=None):
                 "midi": snare_midi, "start": bar * 16 + sp, "duration": 1,
                 "velocity": random.randint(95, 115), "drum_role": snare_role,
             })
-        # Ghost snare hits
+        # Ghost snare hits — honour the genre's snare_role (clap stays clap)
         for gp in rules.get("snare_ghost_pool", []):
             if random.random() < rules.get("ghost_chance", 0):
                 notes.append({
-                    "midi": DRUM_KEYS["snare"], "start": bar * 16 + gp, "duration": 0.5,
-                    "velocity": random.randint(35, 55), "drum_role": "snare",
+                    "midi": snare_midi, "start": bar * 16 + gp, "duration": 0.5,
+                    "velocity": random.randint(35, 55), "drum_role": snare_role,
                 })
         # Bar 3+/fill bar ghost snare on the "and" of 4
         if is_late_bar and random.random() < 0.35:
             notes.append({
-                "midi": DRUM_KEYS["snare"], "start": bar * 16 + 14.5, "duration": 0.5,
-                "velocity": random.randint(50, 70), "drum_role": "snare",
+                "midi": snare_midi, "start": bar * 16 + 14.5, "duration": 0.5,
+                "velocity": random.randint(50, 70), "drum_role": snare_role,
             })
 
         # ── Hi-hats ──
