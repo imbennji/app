@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "./ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./ui/sheet";
 import { fetchHistory, fetchPattern, deletePattern } from "../lib/api";
 import { Trash2, Music } from "lucide-react";
 import { toast } from "sonner";
@@ -46,9 +46,9 @@ export default function HistorySheet({ open, onOpenChange, onLoad }) {
           <SheetTitle className="font-display font-black text-zinc-100 tracking-tight uppercase">
             History
           </SheetTitle>
-          <p className="font-mono-tech text-[10px] text-zinc-500 uppercase tracking-wider">
+          <SheetDescription className="font-mono-tech text-[10px] text-zinc-500 uppercase tracking-wider">
             Recent generations
-          </p>
+          </SheetDescription>
         </SheetHeader>
 
         {loading && (
@@ -66,11 +66,14 @@ export default function HistorySheet({ open, onOpenChange, onLoad }) {
 
         <div className="space-y-2">
           {items.map((p) => (
-            <button
+            <div
               key={p.id}
               data-testid={`history-item-${p.id}`}
+              role="button"
+              tabIndex={0}
               onClick={() => handleLoad(p.id)}
-              className="w-full text-left p-3 border border-zinc-800 hover:border-cyan-400/60 transition-colors rounded-tactical group"
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleLoad(p.id); } }}
+              className="w-full text-left p-3 border border-zinc-800 hover:border-cyan-400/60 transition-colors rounded-tactical group cursor-pointer focus:outline-none focus:border-cyan-400"
             >
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
@@ -101,7 +104,7 @@ export default function HistorySheet({ open, onOpenChange, onLoad }) {
               <div className="font-mono-tech text-[10px] text-zinc-500 mt-1">
                 {p.mood} · {p.creativity_mode} · {(p.progression_roman || []).join(" → ")}
               </div>
-            </button>
+            </div>
           ))}
         </div>
       </SheetContent>
