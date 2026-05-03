@@ -126,41 +126,37 @@ def _resolve_bpm_and_swing(genre: str, requested_bpm: Optional[int], requested_s
     return bpm, swing
 
 
-@api_router.post("/generate")
-async def generate(req: GenerateRequest):
-    _validate_request(req)
-
-    instrument_id, instrument_data = _resolve_instrument(req.genre, req.instrument)
-    key = _resolve_key(req.key_strategy, req.mood, req.key_name)
-    bpm, swing = _resolve_bpm_and_swing(req.genre, req.bpm, req.swing)
-
+def _build_progression(req: GenerateRequest, key: dict, key_root_midi: int):
+    """Pick a Roman-numeral progression for the mood, materialise it as voice-led chord
+    objects, and return both."""
     roman_prog = pick_progression(key["scale"], req.mood)
-    key_root_midi = root_to_midi(key["root"], octave=3)
     chord_objs = [
-        chord_from_roman(r, key_root_midi, key["scale"], extended=req.extended_harmony, key_root_name=key["root"])
+        chord_from_roman(r, key_root_midi, key["scale"],
+                         extended=req.extended_harmony, key_root_name=key["root"])
         for r in roman_prog
     ]
     chord_objs = smooth_progression(chord_objs)
+    return roman_prog, chord_objs
 
-    enabled = set(req.layers_enabled or ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"])
-    if not req.drums_enabled:
-        enabled.discard("drums")
 
+def _build_rule_layers(req: GenerateRequest, chord_objs: list):
+    """Build all layers that don't need AI: chords, pad, texture, drums."""
     chord_notes, chord_events = build_chord_layer(chord_objs, req.bars, req.genre)
     pad_notes = build_pad_layer(chord_objs, req.bars)
     texture_notes = build_texture_layer(chord_objs, req.bars)
-    drum_notes = build_drum_layer(req.genre, req.bars, chord_objs, req.complexity) if req.drums_enabled else []
+    drum_notes = (build_drum_layer(req.genre, req.bars, chord_objs, req.complexity)
+                  if req.drums_enabled else [])
+    return chord_notes, chord_events, pad_notes, texture_notes, drum_notes
 
-    scale_pcs_list = _scale_pcs(key["root"], key["scale"])
-    chord_top = max(c["midi_notes"][-1] for c in chord_objs)
-    progression_names = [c["name"] for c in chord_objs]
 
+async def _build_melodies(req: GenerateRequest, key: dict, chord_objs: list,
+                          key_root_midi: int, scale_pcs_list, chord_top: int,
+                          progression_names: list):
+    """Generate main + counter melody, calling AI per `creativity_mode` and
+    falling back to the rule-based engine if AI returns empty."""
     main_notes = None
     counter_notes = None
-    use_ai_main = req.creativity_mode in ("balanced", "creative")
-    use_ai_counter = req.creativity_mode == "creative"
-
-    if use_ai_main:
+    if req.creativity_mode in ("balanced", "creative"):
         main_notes = await ai_main_melody(
             req.genre, key["name"], key["scale"], req.mood,
             progression_names, req.bars, req.complexity,
@@ -171,32 +167,29 @@ async def generate(req: GenerateRequest):
             chord_objs, req.bars, req.genre, req.complexity,
             key_root_midi, key["scale"],
         )
-
-    if use_ai_counter:
+    if req.creativity_mode == "creative":
         counter_notes = await ai_counter_melody(
             req.genre, key["name"], key["scale"], req.mood,
             progression_names, req.bars, scale_pcs_list, chord_top,
         )
     if not counter_notes:
         counter_notes = build_counter_melody_rule(chord_objs, req.bars, key_root_midi, key["scale"])
+    return main_notes, counter_notes
 
+
+async def _build_sound_design(req: GenerateRequest, key: dict, instrument_data: dict):
+    """Build sound-design dict (AI or default) and the per-element drum sound dict.
+    Overrides chord/main-melody timbres to follow the selected instrument family."""
     sd = None
     if req.creativity_mode == "creative":
         sd = await ai_sound_design(req.genre, key["name"], req.mood, key["scale"])
     if not sd:
         sd = {k: dict(v) for k, v in SOUND_DEFAULTS.items()}
 
-    # Per-element drum sound suggestions for this genre
     drum_sd = {k: dict(v) for k, v in DRUM_SOUND_DESIGN.get(req.genre, DRUM_SOUND_DESIGN["pop"]).items()}
 
-    # Override the chords sound-design "type" with the user-selected instrument
-    sd["chords"] = {
-        **sd.get("chords", {}),
-        "type": instrument_data["label"].lower(),
-    }
-    # Auto-match main melody to instrument family: piano family -> bell, guitar -> pluck
-    melody_preset = instrument_data.get("melody_preset", "bell")
-    if melody_preset == "pluck":
+    sd["chords"] = {**sd.get("chords", {}), "type": instrument_data["label"].lower()}
+    if instrument_data.get("melody_preset", "bell") == "pluck":
         sd["main_melody"] = {
             "type": "guitar pluck lead",
             "tone": "warm, woody, articulate",
@@ -210,7 +203,13 @@ async def generate(req: GenerateRequest):
             "texture": "sharp attack, clean tail",
             "role": "primary emotional focus, sits on top of the piano",
         }
+    return sd, drum_sd
 
+
+def _assemble_layers(enabled: set, chord_notes, main_notes, counter_notes,
+                     pad_notes, texture_notes, drum_notes,
+                     swing: float, humanize: bool):
+    """Filter layers by `enabled`, then apply swing/humanize to melodic layers."""
     layers = {
         "chords": chord_notes if "chords" in enabled else [],
         "main_melody": main_notes if "main_melody" in enabled else [],
@@ -219,13 +218,44 @@ async def generate(req: GenerateRequest):
         "texture": texture_notes if "texture" in enabled else [],
         "drums": drum_notes if "drums" in enabled else [],
     }
-
     if swing > 0:
         for k in ("main_melody", "counter_melody", "texture"):
             layers[k] = apply_swing(layers[k], swing)
-    if req.humanize:
+    if humanize:
         for k in ("main_melody", "counter_melody", "texture"):
             layers[k] = humanize_notes(layers[k], amount=0.08)
+    return layers
+
+
+@api_router.post("/generate")
+async def generate(req: GenerateRequest):
+    _validate_request(req)
+
+    instrument_id, instrument_data = _resolve_instrument(req.genre, req.instrument)
+    key = _resolve_key(req.key_strategy, req.mood, req.key_name)
+    bpm, swing = _resolve_bpm_and_swing(req.genre, req.bpm, req.swing)
+    key_root_midi = root_to_midi(key["root"], octave=3)
+
+    roman_prog, chord_objs = _build_progression(req, key, key_root_midi)
+
+    enabled = set(req.layers_enabled or
+                  ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"])
+    if not req.drums_enabled:
+        enabled.discard("drums")
+
+    chord_notes, chord_events, pad_notes, texture_notes, drum_notes = _build_rule_layers(req, chord_objs)
+
+    scale_pcs_list = _scale_pcs(key["root"], key["scale"])
+    chord_top = max(c["midi_notes"][-1] for c in chord_objs)
+    progression_names = [c["name"] for c in chord_objs]
+
+    main_notes, counter_notes = await _build_melodies(
+        req, key, chord_objs, key_root_midi, scale_pcs_list, chord_top, progression_names,
+    )
+    sd, drum_sd = await _build_sound_design(req, key, instrument_data)
+
+    layers = _assemble_layers(enabled, chord_notes, main_notes, counter_notes,
+                              pad_notes, texture_notes, drum_notes, swing, req.humanize)
 
     pattern = {
         "id": str(uuid.uuid4()),

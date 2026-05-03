@@ -61,7 +61,7 @@ export default function PianoRoll({ pattern, visibleLayers, playingNotes }) {
         {/* Top bar/beat labels */}
         <g transform={`translate(${labelW}, 0)`}>
           {Array.from({ length: pattern.bars }).map((_, b) => (
-            <g key={b}>
+            <g key={`bar-${b}`}>
               <rect x={b * 16 * stepWidth} y={0} width={16 * stepWidth} height={28} fill="#0f0f12" stroke="#27272A" />
               <text x={b * 16 * stepWidth + 8} y={18} fill="#A1A1AA" fontSize="11" fontFamily="JetBrains Mono">
                 BAR {b + 1}
@@ -132,7 +132,7 @@ export default function PianoRoll({ pattern, visibleLayers, playingNotes }) {
               const isBar = x % 16 === 0;
               return (
                 <line
-                  key={x}
+                  key={`v-${x}`}
                   x1={x * stepWidth}
                   y1={0}
                   x2={x * stepWidth}
@@ -160,19 +160,20 @@ export default function PianoRoll({ pattern, visibleLayers, playingNotes }) {
             })}
 
             {/* Notes */}
-            {allNotes.map((n, idx) => {
+            {allNotes.map((n) => {
               const x = n.start * stepWidth;
               const w = Math.max(4, n.duration * stepWidth - 1);
               const y = (maxMidi - n.midi) * keyHeight + 1;
               const h = keyHeight - 2;
               const color = LAYER_COLORS[n.layer];
+              const noteKey = `${n.layer}-${n.midi}-${n.start}`;
               const isPlaying = playingNotes && playingNotes[n.layer] && playingNotes[n.layer].start === n.start && playingNotes[n.layer].midi === n.midi;
               return (
                 <g
-                  key={`${n.layer}-${idx}`}
+                  key={noteKey}
                   onMouseEnter={() => setHover({ ...n })}
                   onMouseLeave={() => setHover(null)}
-                  data-testid={`note-${n.layer}-${idx}`}
+                  data-testid={`note-${noteKey}`}
                 >
                   <rect
                     x={x}

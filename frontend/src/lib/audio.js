@@ -1,5 +1,8 @@
 import * as Tone from "tone";
 
+// Dev-only logger; stripped in production builds.
+const debug = process.env.NODE_ENV === "development" ? console.debug : () => {};
+
 let synths = null;
 let scheduledIds = [];
 let masterFx = null;
@@ -19,7 +22,7 @@ function safeDispose(node) {
   try {
     node.dispose();
   } catch (err) {
-    console.debug("[audio] dispose error:", err);
+    debug("[audio] dispose error:", err);
   }
 }
 
@@ -37,7 +40,7 @@ function disposeFx() {
     masterFx.compressor.dispose();
     masterFx.limiter.dispose();
   } catch (err) {
-    console.debug("[audio] disposeFx error:", err);
+    debug("[audio] disposeFx error:", err);
   }
   masterFx = null;
 }
@@ -253,7 +256,7 @@ function buildDrumKit(genre) {
           const dur = Math.max(0.1, note.duration * (60 / Tone.Transport.bpm.value / 4) * 0.95);
           sub808.triggerAttackRelease(pitch, dur, time, v);
         } catch (err) {
-          console.debug("[audio] 808 trigger failed:", err);
+          debug("[audio] 808 trigger failed:", err);
         }
         return;
       }
@@ -263,7 +266,7 @@ function buildDrumKit(genre) {
         try {
           clap.triggerAttackRelease("16n", time, v);
         } catch (err) {
-          console.debug("[audio] clap trigger failed:", err);
+          debug("[audio] clap trigger failed:", err);
         }
         return;
       }
@@ -276,7 +279,7 @@ function buildDrumKit(genre) {
         p.start(time);
       } catch (err) {
         // Buffers may still be loading on the very first trigger
-        console.debug(`[audio] sample '${hit.name}' not ready:`, err);
+        debug(`[audio] sample '${hit.name}' not ready:`, err);
       }
     },
     async load() {
@@ -303,7 +306,7 @@ function disposeSynths() {
     try {
       if (s.releaseAll) s.releaseAll();
     } catch (err) {
-      console.debug("[audio] releaseAll error:", err);
+      debug("[audio] releaseAll error:", err);
     }
     if (s._fx) s._fx.forEach(safeDispose);
     if (s.dispose) safeDispose(s);
@@ -364,7 +367,7 @@ export async function startPlayback(pattern, { onTick, loop = true, enabledLayer
             Tone.Draw.schedule(() => onTick(layer, n), time);
           }
         } catch (err) {
-          console.debug("[audio] schedule callback error:", err);
+          debug("[audio] schedule callback error:", err);
         }
       }, t);
       scheduledIds.push(id);
@@ -380,7 +383,7 @@ export function stopPlayback() {
     Tone.Transport.stop();
     Tone.Transport.cancel(0);
   } catch (err) {
-    console.debug("[audio] stopPlayback error:", err);
+    debug("[audio] stopPlayback error:", err);
   }
   scheduledIds = [];
   disposeSynths();

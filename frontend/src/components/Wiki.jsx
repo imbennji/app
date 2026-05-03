@@ -39,6 +39,7 @@ export default function Wiki() {
     main?.addEventListener("scroll", handler, { passive: true });
     handler();
     return () => main?.removeEventListener("scroll", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; SECTIONS is module-level constant, setActive is stable
   }, []);
 
   const scrollTo = (id) => {
@@ -176,15 +177,18 @@ const Table = ({ headers, rows }) => (
         </tr>
       </thead>
       <tbody>
-        {rows.map((r, i) => (
-          <tr key={i} className="border-b border-zinc-800/60 last:border-b-0 hover:bg-zinc-900/30">
-            {r.map((c, j) => (
-              <td key={j} className="px-3 py-2 text-zinc-300 font-mono-tech text-[12.5px] align-top">
-                {c}
-              </td>
-            ))}
-          </tr>
-        ))}
+        {rows.map((r) => {
+          const rowKey = r.map((c) => (typeof c === "string" ? c : "_")).join("|");
+          return (
+            <tr key={rowKey} className="border-b border-zinc-800/60 last:border-b-0 hover:bg-zinc-900/30">
+              {r.map((c, j) => (
+                <td key={`${rowKey}-${headers[j]}`} className="px-3 py-2 text-zinc-300 font-mono-tech text-[12.5px] align-top">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   </div>

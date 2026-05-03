@@ -1,0 +1,36 @@
+{
+  "summary": "Iter 8 refactor/cleanup verification. Backend: 25/25 pass (4 new iter8 refactor tests + 21 iter6 drum-stability regression) — generate() helper split (_build_progression / _build_rule_layers / _build_melodies / _build_sound_design / _assemble_layers) produces identical pattern shape (id, all 6 layers, chords[], sound_design, drum_sound_design, trap drums=137 >= 50). creativity_mode='balanced' and remix paths (drums, chords cascade) all green. Frontend: Studio (/) loads with generate-button; clicking it with creativity_mode=strict renders 136 notes with new stable testids 'note-{layer}-{midi}-{start}' (sample: note-chords-49-0, note-chords-52-0, note-chords-56-0, note-chords-54-16, note-chords-57-16 — all match format). Sonner success toast shows ('Generated · C# minor · 140 BPM'). Wiki (/wiki) loads with 12 sidebar nav entries and 12 sections; 'Back to Studio' navigates back to /. Zero React key warnings, zero hook/exhaustive-deps warnings, zero console errors, zero page-level errors. Only two benign warnings (Chrome AudioContext autoplay policy). No regressions from refactor.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter8_refactor.py",
+    "/app/backend/tests/test_iter6_drums.py",
+    "/app/test_reports/pytest/iter8_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py generate() refactor is clean — each helper has a single responsibility, async boundaries are correctly preserved (only _build_melodies and _build_sound_design are async because they call ai_*), and _assemble_layers isolates the enabled-filter + swing/humanize post-processing.",
+    "_resolve_key/_resolve_bpm_and_swing/_resolve_instrument are pure helpers with clear contracts — good separation of concerns.",
+    "Remix flow also split into _do_remix / _remix_main_melody / _remix_counter_melody / _remix_chords; the chord-cascade helper correctly rebuilds pad/texture/drums and mutates src['progression_roman']/src['chords'] before the **src spread in _do_remix (ordering is correct).",
+    "PianoRoll note testid format change ('note-{layer}-{midi}-{start}') provides stable identity across re-renders — verified 136-137 elements rendered with correct format and no duplicate-key warnings in console.",
+    "use-toast.js empty deps array is acceptable here because the effect only attaches the listener on mount; eslint-disable pattern (if applied) is the conventional fix for listener-registration effects.",
+    "Minor observation (not a bug): audio.js debug() wrapper uses process.env.NODE_ENV at module-eval time, which is baked into the production bundle by CRA — correct behaviour; no runtime overhead.",
+    "Minor observation: in server.py _build_progression signature takes `req` but only uses req.mood / req.extended_harmony — could accept primitives for easier testing, but not worth changing."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter8_refactor.py (NEW — 4 regression tests for refactored generate() + remix paths)"
+  ],
+  "success_rate": {"backend": "100% (25/25 on iter8+iter6 scope)", "frontend": "100%"},
+  "test_credentials": "none required",
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Refactor is behaviourally identical to iter7. New regression file at /app/backend/tests/test_iter8_refactor.py covers the 5 helpers (generate strict schema, generate balanced path, remix drums, remix chords cascade). Frontend note testids are now 'note-{layer}-{midi}-{start}' — any older Playwright scripts relying on 'note-{layer}-{idx}' need updating. The 7 stale iter4 bell-instrument failures are still unrelated pre-existing issues (flagged since iter7); not executed in this run."
+}
