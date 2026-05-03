@@ -15,6 +15,7 @@ export default function HistorySheet({ open, onOpenChange, onLoad }) {
     fetchHistory().then((d) => { if (alive) { setItems(d); setLoading(false); } })
       .catch(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when sheet opens
   }, [open]);
 
   const handleLoad = async (id) => {

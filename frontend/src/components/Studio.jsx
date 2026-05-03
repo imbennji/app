@@ -65,6 +65,7 @@ export default function Studio() {
         .catch(() => { toast.error("Shared pattern not found"); setQueryId(null); });
     }
     return () => stopPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only effect; setters & module fns are stable
   }, []);
 
   const prevGenreRef = useRef(null);

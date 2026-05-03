@@ -15,6 +15,14 @@ const GENRE_KIT = {
   techno: "CR78",
 };
 
+function safeDispose(node) {
+  try {
+    node.dispose();
+  } catch (err) {
+    console.debug("[audio] dispose error:", err);
+  }
+}
+
 function buildMasterFx() {
   const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.16 }).toDestination();
   const compressor = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.01, release: 0.12 }).connect(reverb);
@@ -24,7 +32,13 @@ function buildMasterFx() {
 
 function disposeFx() {
   if (!masterFx) return;
-  try { masterFx.reverb.dispose(); masterFx.compressor.dispose(); masterFx.limiter.dispose(); } catch (e) { /* noop */ }
+  try {
+    masterFx.reverb.dispose();
+    masterFx.compressor.dispose();
+    masterFx.limiter.dispose();
+  } catch (err) {
+    console.debug("[audio] disposeFx error:", err);
+  }
   masterFx = null;
 }
 
@@ -215,67 +229,86 @@ function buildDrumKit(genre) {
   }).connect(dest);
   sub808.volume.value = -3;
 
-  // Perc fallback (use tom1)
+  // Map drum_role / GM-key -> { player_name, volume } for the sample-based hits.
+  // Returning null means "use the closed-hat fallback".
+  function resolveSampleHit(role, midiPitch, velocity) {
+    if (role === "kick" || midiPitch === 36)         return { name: "kick",  volume: -2 };
+    if (role === "snare" || midiPitch === 38)        return { name: "snare", volume: -3 + (velocity - 0.7) * 6 };
+    if (role === "open_hat" || midiPitch === 46)     return { name: "hihat", volume: -8 };
+    if (role === "perc" || midiPitch === 56)         return { name: "tom1",  volume: -10 };
+    if (role === "rim" || midiPitch === 37)          return { name: "tom2",  volume: -12 };
+    return { name: "hihat", volume: -14 }; // default closed hat
+  }
+
   return {
     triggerByNote(note, time) {
       const role = note.drum_role;
       const v = (note.velocity || 100) / 127;
       const midiPitch = note.midi;
-      try {
-        if (role === "808") {
+
+      // Pitched 808 path
+      if (role === "808") {
+        try {
           const pitch = Tone.Frequency(midiPitch, "midi").toNote();
-          sub808.triggerAttackRelease(pitch, Math.max(0.1, note.duration * (60 / Tone.Transport.bpm.value / 4) * 0.95), time, v);
-          return;
+          const dur = Math.max(0.1, note.duration * (60 / Tone.Transport.bpm.value / 4) * 0.95);
+          sub808.triggerAttackRelease(pitch, dur, time, v);
+        } catch (err) {
+          console.debug("[audio] 808 trigger failed:", err);
         }
-        if (role === "kick" || midiPitch === 36) {
-          const p = players.player("kick"); p.volume.value = -2; p.start(time);
-        } else if (role === "snare" || midiPitch === 38) {
-          const p = players.player("snare"); p.volume.value = -3 + (v - 0.7) * 6; p.start(time);
-        } else if (role === "clap" || midiPitch === 39) {
+        return;
+      }
+
+      // Synthesized clap path (sample kits don't include claps)
+      if (role === "clap" || midiPitch === 39) {
+        try {
           clap.triggerAttackRelease("16n", time, v);
-        } else if (role === "open_hat" || midiPitch === 46) {
-          // open hat: play hihat with longer slice via duration via stop
-          const p = players.player("hihat");
-          p.volume.value = -8;
-          p.start(time);
-          // No native stop scheduling here — hihat sample is short anyway
-        } else if (role === "perc" || midiPitch === 56) {
-          const p = players.player("tom1"); p.volume.value = -10; p.start(time);
-        } else if (role === "rim" || midiPitch === 37) {
-          const p = players.player("tom2"); p.volume.value = -12; p.start(time);
-        } else {
-          // closed hat default
-          const p = players.player("hihat"); p.volume.value = -14; p.start(time);
+        } catch (err) {
+          console.debug("[audio] clap trigger failed:", err);
         }
-      } catch (e) { /* noop - sample maybe still loading; silent fail */ }
+        return;
+      }
+
+      // Sample-based path (kick / snare / hat / perc / rim)
+      const hit = resolveSampleHit(role, midiPitch, v);
+      try {
+        const p = players.player(hit.name);
+        p.volume.value = hit.volume;
+        p.start(time);
+      } catch (err) {
+        // Buffers may still be loading on the very first trigger
+        console.debug(`[audio] sample '${hit.name}' not ready:`, err);
+      }
     },
     async load() {
       // Tone.Players resolves when buffers are loaded
       await Tone.loaded();
     },
     dispose() {
-      [players, clap, sub808].forEach((s) => { try { s.dispose(); } catch (e) { /* noop */ } });
+      [players, clap, sub808].forEach(safeDispose);
     },
   };
+}
+
+function midiToNote(m) {
+  return Tone.Frequency(m, "midi").toNote();
 }
 
 function disposeSynths() {
   if (!synths) return;
   Object.entries(synths).forEach(([k, s]) => {
+    if (k === "drums") {
+      if (s && s.dispose) safeDispose(s);
+      return;
+    }
     try {
-      if (k === "drums") { s.dispose && s.dispose(); }
-      else {
-        s.releaseAll && s.releaseAll();
-        if (s._fx) s._fx.forEach((fx) => { try { fx.dispose(); } catch (e) { /* noop */ } });
-        s.dispose && s.dispose();
-      }
-    } catch (e) { /* noop */ }
+      if (s.releaseAll) s.releaseAll();
+    } catch (err) {
+      console.debug("[audio] releaseAll error:", err);
+    }
+    if (s._fx) s._fx.forEach(safeDispose);
+    if (s.dispose) safeDispose(s);
   });
   synths = null;
-}
-
-function midiToNote(m) {
-  return Tone.Frequency(m, "midi").toNote();
 }
 
 export async function startPlayback(pattern, { onTick, loop = true, enabledLayers } = {}) {
@@ -330,7 +363,9 @@ export async function startPlayback(pattern, { onTick, loop = true, enabledLayer
           if (onTick) {
             Tone.Draw.schedule(() => onTick(layer, n), time);
           }
-        } catch (e) { /* noop */ }
+        } catch (err) {
+          console.debug("[audio] schedule callback error:", err);
+        }
       }, t);
       scheduledIds.push(id);
     }
@@ -344,7 +379,9 @@ export function stopPlayback() {
   try {
     Tone.Transport.stop();
     Tone.Transport.cancel(0);
-  } catch (e) { /* noop */ }
+  } catch (err) {
+    console.debug("[audio] stopPlayback error:", err);
+  }
   scheduledIds = [];
   disposeSynths();
   disposeFx();

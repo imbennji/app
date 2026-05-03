@@ -84,8 +84,7 @@ def _scale_pcs(root_name: str, scale_type: str):
     return sorted({(base + i) % 12 for i in SCALE_INTERVALS[scale_type]})
 
 
-@api_router.post("/generate")
-async def generate(req: GenerateRequest):
+def _validate_request(req: GenerateRequest) -> None:
     if req.genre not in GENRES:
         raise HTTPException(400, f"Unknown genre: {req.genre}")
     if req.mood not in MOODS:
@@ -97,29 +96,43 @@ async def generate(req: GenerateRequest):
     if req.creativity_mode not in CREATIVITY_MODES:
         raise HTTPException(400, "invalid creativity_mode")
 
-    # Resolve instrument: validate against genre's allowed list (fallback to genre default)
-    allowed_instruments = GENRE_INSTRUMENTS.get(req.genre, list(INSTRUMENTS.keys()))
-    if req.instrument and req.instrument in allowed_instruments:
-        instrument_id = req.instrument
-    else:
-        instrument_id = allowed_instruments[0]
-    instrument_data = INSTRUMENTS[instrument_id]
 
-    if req.key_strategy == "random":
-        key = random_key()
-    elif req.key_strategy == "mood":
-        key = pick_key_by_mood(req.mood)
-    else:
-        key = find_key_by_name(req.key_name) if req.key_name else random_key()
-        if key is None:
-            raise HTTPException(400, f"Unknown key: {req.key_name}")
+def _resolve_instrument(genre: str, requested: Optional[str]):
+    """Pick a valid instrument for `genre`, falling back to the genre default
+    if the request doesn't match the genre's allowed list."""
+    allowed = GENRE_INSTRUMENTS.get(genre, list(INSTRUMENTS.keys()))
+    instrument_id = requested if (requested and requested in allowed) else allowed[0]
+    return instrument_id, INSTRUMENTS[instrument_id]
 
-    g = GENRES[req.genre]
-    if req.bpm is not None:
-        bpm = max(g["bpm_range"][0], min(g["bpm_range"][1], int(req.bpm)))
+
+def _resolve_key(strategy: str, mood: str, key_name: Optional[str]):
+    if strategy == "random":
+        return random_key()
+    if strategy == "mood":
+        return pick_key_by_mood(mood)
+    key = find_key_by_name(key_name) if key_name else random_key()
+    if key is None:
+        raise HTTPException(400, f"Unknown key: {key_name}")
+    return key
+
+
+def _resolve_bpm_and_swing(genre: str, requested_bpm: Optional[int], requested_swing: float):
+    g = GENRES[genre]
+    if requested_bpm is not None:
+        bpm = max(g["bpm_range"][0], min(g["bpm_range"][1], int(requested_bpm)))
     else:
         bpm = g["default_bpm"]
-    swing = req.swing if req.swing > 0 else g["swing_default"]
+    swing = requested_swing if requested_swing > 0 else g["swing_default"]
+    return bpm, swing
+
+
+@api_router.post("/generate")
+async def generate(req: GenerateRequest):
+    _validate_request(req)
+
+    instrument_id, instrument_data = _resolve_instrument(req.genre, req.instrument)
+    key = _resolve_key(req.key_strategy, req.mood, req.key_name)
+    bpm, swing = _resolve_bpm_and_swing(req.genre, req.bpm, req.swing)
 
     roman_prog = pick_progression(key["scale"], req.mood)
     key_root_midi = root_to_midi(key["root"], octave=3)
@@ -285,15 +298,18 @@ async def remix_layer(pattern_id: str, body: dict):
     key = find_key_by_name(src["key"])
     if not key:
         raise HTTPException(400, f"Invalid key in source: {src['key']}")
-
-    g = GENRES.get(src["genre"])
-    if not g:
+    if src["genre"] not in GENRES:
         raise HTTPException(400, f"Unknown genre in source: {src['genre']}")
-    key_root_midi = root_to_midi(key["root"], octave=3)
 
-    # Reconstruct chord objects from stored progression so we can re-derive layers
+    return await _do_remix(src, key, pattern_id, layer)
+
+
+async def _do_remix(src, key, pattern_id, layer):
+    key_root_midi = root_to_midi(key["root"], octave=3)
     chord_objs = [
-        chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False), key_root_name=key["root"])
+        chord_from_roman(r, key_root_midi, key["scale"],
+                         extended=src.get("extended_harmony", False),
+                         key_root_name=key["root"])
         for r in src["progression_roman"]
     ]
     chord_objs = smooth_progression(chord_objs)
@@ -302,62 +318,17 @@ async def remix_layer(pattern_id: str, body: dict):
     scale_pcs_list = _scale_pcs(key["root"], key["scale"])
     chord_top = max(c["midi_notes"][-1] for c in chord_objs)
     progression_names = [c["name"] for c in chord_objs]
-    use_ai = src.get("creativity_mode") in ("balanced", "creative")
 
     if layer == "main_melody":
-        new_notes = None
-        if use_ai:
-            new_notes = await ai_main_melody(
-                src["genre"], key["name"], key["scale"], src["mood"],
-                progression_names, src["bars"], src["complexity"],
-                scale_pcs_list, chord_top,
-            )
-        if not new_notes:
-            new_notes = build_main_melody_rule(
-                chord_objs, src["bars"], src["genre"], src["complexity"],
-                key_root_midi, key["scale"],
-            )
-        if src.get("humanize"):
-            new_notes = humanize_notes(new_notes, amount=0.08)
-        if (src.get("swing") or 0) > 0:
-            new_notes = apply_swing(new_notes, src["swing"])
-        new_layers["main_melody"] = new_notes
-
+        new_layers["main_melody"] = await _remix_main_melody(
+            src, key, chord_objs, key_root_midi, scale_pcs_list, chord_top, progression_names
+        )
     elif layer == "counter_melody":
-        new_notes = None
-        if src.get("creativity_mode") == "creative":
-            new_notes = await ai_counter_melody(
-                src["genre"], key["name"], key["scale"], src["mood"],
-                progression_names, src["bars"], scale_pcs_list, chord_top,
-            )
-        if not new_notes:
-            new_notes = build_counter_melody_rule(chord_objs, src["bars"], key_root_midi, key["scale"])
-        if src.get("humanize"):
-            new_notes = humanize_notes(new_notes, amount=0.08)
-        new_layers["counter_melody"] = new_notes
-
+        new_layers["counter_melody"] = await _remix_counter_melody(
+            src, key, chord_objs, key_root_midi, scale_pcs_list, chord_top, progression_names
+        )
     elif layer == "chords":
-        # Pick a NEW progression for the same key/mood, regenerate dependent layers
-        new_roman = pick_progression(key["scale"], src["mood"])
-        new_chord_objs = [
-            chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False), key_root_name=key["root"])
-            for r in new_roman
-        ]
-        new_chord_objs = smooth_progression(new_chord_objs)
-        cn, ce = build_chord_layer(new_chord_objs, src["bars"], src["genre"])
-        new_layers["chords"] = cn
-        new_layers["pad"] = build_pad_layer(new_chord_objs, src["bars"])
-        new_layers["texture"] = build_texture_layer(new_chord_objs, src["bars"])
-        if src.get("drums_enabled"):
-            new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], new_chord_objs)
-        # Update chord progression metadata
-        src["progression_roman"] = new_roman
-        src["chords"] = [
-            {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}
-            for i, c in enumerate(ce)
-        ]
-        chord_objs = new_chord_objs  # for filename consistency
-
+        chord_objs = _remix_chords(src, key, key_root_midi, new_layers)
     elif layer == "drums":
         new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], chord_objs)
 
@@ -377,6 +348,64 @@ async def remix_layer(pattern_id: str, body: dict):
         logger.warning(f"Mongo insert failed: {e}")
 
     return new_pattern
+
+
+async def _remix_main_melody(src, key, chord_objs, key_root_midi, scale_pcs_list, chord_top, progression_names):
+    new_notes = None
+    if src.get("creativity_mode") in ("balanced", "creative"):
+        new_notes = await ai_main_melody(
+            src["genre"], key["name"], key["scale"], src["mood"],
+            progression_names, src["bars"], src["complexity"],
+            scale_pcs_list, chord_top,
+        )
+    if not new_notes:
+        new_notes = build_main_melody_rule(
+            chord_objs, src["bars"], src["genre"], src["complexity"],
+            key_root_midi, key["scale"],
+        )
+    if src.get("humanize"):
+        new_notes = humanize_notes(new_notes, amount=0.08)
+    if (src.get("swing") or 0) > 0:
+        new_notes = apply_swing(new_notes, src["swing"])
+    return new_notes
+
+
+async def _remix_counter_melody(src, key, chord_objs, key_root_midi, scale_pcs_list, chord_top, progression_names):
+    new_notes = None
+    if src.get("creativity_mode") == "creative":
+        new_notes = await ai_counter_melody(
+            src["genre"], key["name"], key["scale"], src["mood"],
+            progression_names, src["bars"], scale_pcs_list, chord_top,
+        )
+    if not new_notes:
+        new_notes = build_counter_melody_rule(chord_objs, src["bars"], key_root_midi, key["scale"])
+    if src.get("humanize"):
+        new_notes = humanize_notes(new_notes, amount=0.08)
+    return new_notes
+
+
+def _remix_chords(src, key, key_root_midi, new_layers):
+    """Pick a new progression and rebuild all chord-dependent layers."""
+    new_roman = pick_progression(key["scale"], src["mood"])
+    new_chord_objs = [
+        chord_from_roman(r, key_root_midi, key["scale"],
+                         extended=src.get("extended_harmony", False),
+                         key_root_name=key["root"])
+        for r in new_roman
+    ]
+    new_chord_objs = smooth_progression(new_chord_objs)
+    cn, ce = build_chord_layer(new_chord_objs, src["bars"], src["genre"])
+    new_layers["chords"] = cn
+    new_layers["pad"] = build_pad_layer(new_chord_objs, src["bars"])
+    new_layers["texture"] = build_texture_layer(new_chord_objs, src["bars"])
+    if src.get("drums_enabled"):
+        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], new_chord_objs)
+    src["progression_roman"] = new_roman
+    src["chords"] = [
+        {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}
+        for i, c in enumerate(ce)
+    ]
+    return new_chord_objs
 
 
 @api_router.get("/midi/{pattern_id}")

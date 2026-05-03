@@ -31,7 +31,7 @@ export default function ChordDisplay({ pattern }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {uniqueChords.map((c, i) => (
           <div
-            key={i}
+            key={`${c.degree}-${c.name}-${i}`}
             data-testid={`chord-card-${i}`}
             className="chord-pill px-3 py-2 rounded-tactical flex items-baseline justify-between"
           >

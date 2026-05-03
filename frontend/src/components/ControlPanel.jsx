@@ -285,7 +285,7 @@ export default function ControlPanel({
             <span className="flex items-end gap-0.5 h-3">
               {[0, 1, 2, 3].map((i) => (
                 <span
-                  key={i}
+                  key={`eq-bar-${i}`}
                   className="eq-bar w-0.5 bg-black"
                   style={{ height: "100%", animationDelay: `${i * 0.12}s` }}
                 />
