@@ -50,7 +50,7 @@ def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_off
             quality = SEVENTH_FOR.get(quality, quality)
 
     triad = [chord_root + i for i in CHORD_INTERVALS[quality]]
-    use_flats = (key_root_name or "")[0] in {"F"} or (key_root_name in {"D", "G"} and scale_type == "minor")
+    use_flats = key_root_name == "F" or (key_root_name in {"D", "G"} and scale_type == "minor")
     name = _chord_name(chord_root, quality, use_flats=use_flats)
     return {"name": name, "degree": roman, "quality": quality, "midi_notes": triad}
 

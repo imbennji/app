@@ -9,7 +9,13 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
-## Implemented (Feb 03, 2026 — v1.3)
+## Implemented (Feb 03, 2026 — v1.4)
+### Iteration 5 features
+- **Simplified instrument selector** to piano + guitar families only (5 instruments: piano, electric_piano, rhodes, guitar_acoustic, guitar_clean). Each has a `family` and a `melody_preset` ("bell" for piano, "pluck" for guitar)
+- **Family-aware main melody** — picking a piano-family instrument routes main melody to a bell-style AMSynth + ping-pong delay; picking guitar routes it to Tone.PluckSynth + reverb. Sound design's main_melody.type also updates ("soft bell lead" vs "guitar pluck lead")
+- **"love" mood** — added to MOODS list; new romantic chord progressions (Major: I-vi-IV-V, IV-V-iii-vi, I-V-vi-iii; Minor: i-VI-iv-V, i-iv-VII-III, VI-III-i-iv); warm keys (D minor, A minor, C# minor, E minor, A major, F major, E major) tagged with "love" for mood-based picking
+- **Proper enharmonic chord spelling** — F major / D minor / G minor now show flats (Bb, Eb) instead of sharps (A#, D#); F# minor and other sharp keys still render with sharps. Frontend chord card note labels match the same flat/sharp rule via shared `keyUsesFlats` helper
+
 ### Iteration 4 features
 - **Renamed `rap` → `hiphop`** (official genre name) everywhere; hiphop drum pattern now uses **snare** (not clap) per genre convention
 - **Real drum samples** from `tonejs.github.io/audio/drum-samples/` — `acoustic-kit` (hiphop, pop), `Kit8` (trap), `breakbeat13` (house), `CR78` (techno). Massive sound-quality jump over synthesized drums; 808 still synthesized as MonoSynth (pitched), clap synthesized via NoiseSynth

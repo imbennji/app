@@ -1,8 +1,9 @@
 import React from "react";
-import { midiToName } from "../lib/constants";
+import { midiToName, keyUsesFlats } from "../lib/constants";
 
 export default function ChordDisplay({ pattern }) {
   if (!pattern) return null;
+  const useFlats = keyUsesFlats(pattern);
   const uniqueChords = [];
   const seen = new Set();
   for (const c of pattern.chords) {
@@ -43,7 +44,7 @@ export default function ChordDisplay({ pattern }) {
               </div>
             </div>
             <div className="font-mono-tech text-[10px] text-zinc-500 text-right">
-              {c.midi_notes.map(midiToName).join("  ")}
+              {c.midi_notes.map((m) => midiToName(m, useFlats)).join("  ")}
             </div>
           </div>
         ))}
