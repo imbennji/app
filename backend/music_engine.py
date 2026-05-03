@@ -3,7 +3,7 @@ import random
 from data import (
     NOTE_TO_SEMITONE, SCALE_INTERVALS, DEGREE_QUALITY, CHORD_INTERVALS,
     ROMAN_TO_DEGREE, KEYS, GENRES, PROGRESSIONS_MAJOR, PROGRESSIONS_MINOR,
-    SEVENTH_FOR, DRUM_PATTERNS, DRUM_KEYS, EIGHT_OH_EIGHT_PATTERNS,
+    SEVENTH_FOR, DRUM_KEYS, GENRE_DRUM_RULES,
     SEMITONE_TO_NOTE, SEMITONE_TO_NOTE_FLAT,
 )
 
@@ -140,50 +140,135 @@ def build_chord_layer(progression_chords, bars: int, genre: str):
 
 
 def build_drum_layer(genre: str, bars: int, progression_chords=None):
-    """Build a drum pattern using GM percussion keys + an 808 sub-bass when
-    appropriate. The 808 follows the chord root one octave below middle C.
-    Returns flat list of notes; each note has a `drum_role` tag for the UI/audio.
+    """Probabilistic genre-aware drum generator.
+    - Each call samples random variations within genre rules so output differs every time.
+    - Bars 1-2 stay close to the core groove; bar 3 adds subtle variation; bar 4 (and last
+      bar of every 4-bar group) adds a fill (extra hits, hat roll, snare ghost).
+    - Velocity is jittered per hit; hats can be 1/8, 1/16 or 1/32 (genre-weighted).
+    - 808 sub-bass (pitched per chord root) included for trap & hiphop.
+    Returns flat list of notes, each tagged with `drum_role`.
     """
-    pattern = DRUM_PATTERNS.get(genre, {})
+    rules = GENRE_DRUM_RULES.get(genre, GENRE_DRUM_RULES["pop"])
     notes = []
-    uses_808 = GENRES.get(genre, {}).get("uses_808", False)
-    eo_pattern = EIGHT_OH_EIGHT_PATTERNS.get(genre, []) if uses_808 else []
+
+    # Decide hat subdivision once per pattern for coherence
+    hat_div = random.choices(rules["hat_density_options"], rules["hat_density_weights"])[0]
 
     for bar in range(bars):
-        for role, hits in pattern.items():
-            midi = DRUM_KEYS[role]
-            for step, vel in hits:
+        is_fill_bar = (bar % 4 == 3)
+        is_late_bar = (bar % 4 >= 2)
+
+        # ── Kick ──
+        kick_steps = list(rules["kick_base"])
+        pool = list(rules.get("kick_pool", []))
+        # Slightly more kicks on fill bar
+        density = rules["kick_density"] + (1 if is_fill_bar and pool else 0)
+        if pool and density > 0:
+            kick_steps.extend(random.sample(pool, min(density, len(pool))))
+        for ks in kick_steps:
+            pos = float(ks)
+            # Optional off-grid bounce for trap/hiphop
+            if rules.get("kick_offgrid_chance", 0) > 0 and ks not in rules["kick_base"]:
+                if random.random() < rules["kick_offgrid_chance"]:
+                    pos += random.choice([0.25, 0.5, -0.25])
+            notes.append({
+                "midi": DRUM_KEYS["kick"], "start": bar * 16 + pos, "duration": 1,
+                "velocity": random.randint(95, 118), "drum_role": "kick",
+            })
+
+        # ── Snare / Clap ──
+        snare_role = rules.get("snare_role", "snare")
+        snare_midi = DRUM_KEYS["clap"] if snare_role == "clap" else DRUM_KEYS["snare"]
+        for sp in rules["snare_positions"]:
+            notes.append({
+                "midi": snare_midi, "start": bar * 16 + sp, "duration": 1,
+                "velocity": random.randint(95, 115), "drum_role": snare_role,
+            })
+        # Ghost snare hits
+        for gp in rules.get("snare_ghost_pool", []):
+            if random.random() < rules.get("ghost_chance", 0):
                 notes.append({
-                    "midi": midi,
-                    "start": bar * 16 + step,
-                    "duration": 1,
-                    "velocity": vel,
-                    "drum_role": role,
+                    "midi": DRUM_KEYS["snare"], "start": bar * 16 + gp, "duration": 0.5,
+                    "velocity": random.randint(35, 55), "drum_role": "snare",
                 })
-        # 808 sub-bass tied to chord root of THIS bar
-        if eo_pattern and progression_chords:
+        # Bar 3+/fill bar ghost snare on the "and" of 4
+        if is_late_bar and random.random() < 0.35:
+            notes.append({
+                "midi": DRUM_KEYS["snare"], "start": bar * 16 + 14.5, "duration": 0.5,
+                "velocity": random.randint(50, 70), "drum_role": "snare",
+            })
+
+        # ── Hi-hats ──
+        if rules.get("hat_offbeat_only"):
+            steps = [2, 6, 10, 14]
+        elif hat_div == 8:
+            steps = list(range(0, 16, 2))
+        elif hat_div == 16:
+            steps = list(range(0, 16))
+        else:  # 32
+            steps = [s / 2 for s in range(0, 32)]
+        jitter = rules.get("hat_velocity_jitter", 10)
+        for s in steps:
+            on_beat = (float(s) % 4 == 0)
+            base_vel = 75 if on_beat else 58
+            v = max(40, min(110, base_vel + random.randint(-jitter, jitter)))
+            notes.append({
+                "midi": DRUM_KEYS["hat"], "start": bar * 16 + s, "duration": 0.5,
+                "velocity": v, "drum_role": "hat",
+            })
+        # Hat roll fill on bar 4 (last 1/4 of bar)
+        if is_fill_bar and not rules.get("hat_offbeat_only"):
+            roll_start = random.choice([12, 13, 14])
+            for r in (0, 0.5, 1, 1.5, 2):
+                pos = roll_start + r
+                if pos < 16:
+                    notes.append({
+                        "midi": DRUM_KEYS["hat"], "start": bar * 16 + pos, "duration": 0.5,
+                        "velocity": 50 + int(r * 10), "drum_role": "hat",
+                    })
+
+        # ── Open hat ──
+        for op in rules.get("open_hat_positions", []):
+            notes.append({
+                "midi": DRUM_KEYS["open_hat"], "start": bar * 16 + op, "duration": 1,
+                "velocity": random.randint(60, 80), "drum_role": "open_hat",
+            })
+
+        # ── Perc (probabilistic, more frequent on fill bar) ──
+        perc_chance = rules.get("perc_chance", 0)
+        if is_fill_bar:
+            perc_chance = min(0.85, perc_chance + 0.3)
+        if perc_chance > 0 and rules.get("perc_pool"):
+            num_perc = 1 if not is_fill_bar else random.choice([1, 2])
+            for _ in range(num_perc):
+                if random.random() < perc_chance:
+                    pp = random.choice(rules["perc_pool"])
+                    notes.append({
+                        "midi": DRUM_KEYS["perc"], "start": bar * 16 + pp, "duration": 0.5,
+                        "velocity": random.randint(50, 75), "drum_role": "perc",
+                    })
+
+        # ── 808 sub-bass (genre-conditional, follows chord root) ──
+        if rules.get("uses_808") and progression_chords:
             chord = progression_chords[bar % len(progression_chords)]
-            # Chord root midi is the lowest note of the chord; transpose to ~C1-C2 range
             root = chord["midi_notes"][0] % 12
-            sub_pitch = 24 + root  # C1 = 24, sit between 24-35
-            for step, dur in eo_pattern:
+            sub_pitch = 24 + root
+            if is_fill_bar and random.random() < 0.5:
+                # Two-hit slide pattern on fill bar
                 notes.append({
-                    "midi": sub_pitch,
-                    "start": bar * 16 + step,
-                    "duration": dur,
-                    "velocity": 110,
-                    "drum_role": "808",
+                    "midi": sub_pitch, "start": bar * 16, "duration": 9,
+                    "velocity": 110, "drum_role": "808",
                 })
-        # Last-bar fill: extra hat roll on penultimate beat
-        if bar == bars - 1 and "hat" in pattern:
-            for s in (13, 13.5, 14, 14.5, 15, 15.5):
                 notes.append({
-                    "midi": DRUM_KEYS["hat"],
-                    "start": bar * 16 + s,
-                    "duration": 0.5,
-                    "velocity": 55 + int((s - 13) * 8),
-                    "drum_role": "hat",
+                    "midi": sub_pitch, "start": bar * 16 + 10, "duration": 6,
+                    "velocity": 100, "drum_role": "808",
                 })
+            else:
+                notes.append({
+                    "midi": sub_pitch, "start": bar * 16, "duration": 16,
+                    "velocity": random.randint(105, 118), "drum_role": "808",
+                })
+
     notes.sort(key=lambda n: (n["start"], n["midi"]))
     return notes
 

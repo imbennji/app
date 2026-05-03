@@ -5,6 +5,7 @@ import Transport from "./Transport";
 import ChordDisplay from "./ChordDisplay";
 import SoundDesignPanel from "./SoundDesignPanel";
 import HistorySheet from "./HistorySheet";
+import DrumSoundDesign from "./DrumSoundDesign";
 import { fetchOptions, generatePattern, fetchPattern, midiDownloadUrl, midiZipDownloadUrl, remixLayer } from "../lib/api";
 import { startPlayback, stopPlayback } from "../lib/audio";
 import { toast } from "sonner";
@@ -234,6 +235,7 @@ export default function Studio() {
           </div>
           <ChordDisplay pattern={pattern} />
           <SoundDesignPanel pattern={pattern} />
+          <DrumSoundDesign pattern={pattern} />
         </div>
       </div>
 

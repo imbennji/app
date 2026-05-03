@@ -212,9 +212,140 @@ DRUM_KEYS = {
 
 # Genre-specific 808 sub-bass rhythm patterns (positions in 16ths within a bar).
 # Each tuple: (step, sustain_in_16ths). Pitch is set elsewhere from chord root.
-EIGHT_OH_EIGHT_PATTERNS = {
-    "hiphop": [(0, 16)],              # one long 808 per chord
-    "trap":   [(0, 10), (10, 6)],     # punchy slide-style
+# Genre-aware probabilistic drum rules. Each generation samples from these
+# pools so patterns differ each time but stay genre-correct.
+GENRE_DRUM_RULES = {
+    "trap": {
+        "kick_base": [0],
+        "kick_pool": [6, 7, 10, 11, 12, 14],
+        "kick_density": 2,
+        "kick_offgrid_chance": 0.45,        # shift kick by .25/.5 for off-grid bounce
+        "snare_positions": [4, 12],
+        "snare_role": "snare",
+        "snare_ghost_pool": [11, 15],
+        "ghost_chance": 0.12,
+        "hat_density_options": [16, 32],
+        "hat_density_weights": [0.55, 0.45],
+        "hat_velocity_jitter": 18,
+        "open_hat_positions": [14],
+        "perc_chance": 0.35,
+        "perc_pool": [3, 7, 11, 15],
+        "uses_808": True,
+        "hat_offbeat_only": False,
+    },
+    "hiphop": {
+        "kick_base": [0],
+        "kick_pool": [7, 10, 11, 12],
+        "kick_density": 2,
+        "kick_offgrid_chance": 0.25,
+        "snare_positions": [4, 12],
+        "snare_role": "snare",
+        "snare_ghost_pool": [7, 11, 15],
+        "ghost_chance": 0.22,
+        "hat_density_options": [8, 16],
+        "hat_density_weights": [0.45, 0.55],
+        "hat_velocity_jitter": 14,
+        "open_hat_positions": [14],
+        "perc_chance": 0.4,
+        "perc_pool": [3, 7, 11, 15],
+        "uses_808": True,
+        "hat_offbeat_only": False,
+    },
+    "pop": {
+        "kick_base": [0, 8],
+        "kick_pool": [6, 10, 12, 14],
+        "kick_density": 1,
+        "kick_offgrid_chance": 0.0,
+        "snare_positions": [4, 12],
+        "snare_role": "snare",
+        "snare_ghost_pool": [],
+        "ghost_chance": 0,
+        "hat_density_options": [8],
+        "hat_density_weights": [1.0],
+        "hat_velocity_jitter": 8,
+        "open_hat_positions": [14],
+        "perc_chance": 0.4,
+        "perc_pool": [2, 6, 10, 14],
+        "uses_808": False,
+        "hat_offbeat_only": False,
+    },
+    "house": {
+        "kick_base": [0, 4, 8, 12],
+        "kick_pool": [],
+        "kick_density": 0,
+        "kick_offgrid_chance": 0.0,
+        "snare_positions": [4, 12],
+        "snare_role": "clap",
+        "snare_ghost_pool": [],
+        "ghost_chance": 0,
+        "hat_density_options": [16],
+        "hat_density_weights": [1.0],
+        "hat_velocity_jitter": 6,
+        "open_hat_positions": [2, 6, 10, 14],
+        "perc_chance": 0.55,
+        "perc_pool": [3, 11, 15],
+        "uses_808": False,
+        "hat_offbeat_only": True,           # hats only on off-beats (2,6,10,14)
+    },
+    "techno": {
+        "kick_base": [0, 4, 8, 12],
+        "kick_pool": [],
+        "kick_density": 0,
+        "kick_offgrid_chance": 0.0,
+        "snare_positions": [4, 12],
+        "snare_role": "snare",
+        "snare_ghost_pool": [],
+        "ghost_chance": 0,
+        "hat_density_options": [16, 32],
+        "hat_density_weights": [0.7, 0.3],
+        "hat_velocity_jitter": 10,
+        "open_hat_positions": [14],
+        "perc_chance": 0.6,
+        "perc_pool": [3, 7, 11, 15],
+        "uses_808": False,
+        "hat_offbeat_only": False,
+    },
+}
+
+# Per-genre, per-element drum sound suggestions (matches the user's spec).
+DRUM_SOUND_DESIGN = {
+    "trap": {
+        "kick":     {"type": "punchy 808 kick",            "tone": "distorted, long tail",  "role": "main thump"},
+        "snare":    {"type": "bright clap + snare layer",  "tone": "snappy, wide",          "role": "backbeat"},
+        "hat":      {"type": "tight crisp digital hats",   "tone": "shimmery",              "role": "groove driver + rolls"},
+        "open_hat": {"type": "short sharp open hat",       "tone": "metallic",              "role": "groove accent"},
+        "perc":     {"type": "rimshots + clicks + FX",     "tone": "metallic, glitchy",     "role": "fills, accents"},
+        "808":      {"type": "deep sub 808",               "tone": "saturated, long",       "role": "low-end melody"},
+    },
+    "hiphop": {
+        "kick":     {"type": "warm punchy kick",           "tone": "round, woody",          "role": "head-nod thump"},
+        "snare":    {"type": "dusty textured snare",       "tone": "vintage, crunchy",      "role": "backbeat (2 & 4)"},
+        "hat":      {"type": "loose slightly swung hats",  "tone": "lo-fi, breathy",        "role": "groove driver"},
+        "open_hat": {"type": "warm open hat",              "tone": "splashy, soft",         "role": "groove accent"},
+        "perc":     {"type": "rimshots + vinyl textures",  "tone": "warm, characterful",    "role": "fills"},
+        "808":      {"type": "warm sub 808",               "tone": "round, sustained",      "role": "low-end melody"},
+    },
+    "pop": {
+        "kick":     {"type": "clean punchy kick",          "tone": "tight, modern",         "role": "downbeat anchor"},
+        "snare":    {"type": "bright wide snare/clap",     "tone": "polished, snappy",      "role": "backbeat"},
+        "hat":      {"type": "soft clean hats",            "tone": "polished",              "role": "1/8 groove"},
+        "open_hat": {"type": "soft open hat",              "tone": "airy",                  "role": "lift before downbeat"},
+        "perc":     {"type": "snaps + light percussion",   "tone": "crisp",                 "role": "ear candy"},
+    },
+    "house": {
+        "kick":     {"type": "deep round kick",            "tone": "warm, sub-heavy",       "role": "4-on-the-floor"},
+        "snare":    {"type": "short snappy clap",          "tone": "tight, layered",        "role": "backbeat (clap)"},
+        "hat":      {"type": "crisp closed hat",           "tone": "bright, clean",         "role": "off-beat groove"},
+        "open_hat": {"type": "airy wide open hat",         "tone": "splashy",               "role": "between kicks"},
+        "perc":     {"type": "shakers + loop hits",        "tone": "rhythmic, organic",     "role": "movement"},
+    },
+    "techno": {
+        "kick":     {"type": "deep heavy kick",            "tone": "slightly distorted",    "role": "driving 4-on-floor"},
+        "snare":    {"type": "minimal noise snare",        "tone": "industrial",            "role": "tension layer"},
+        "hat":      {"type": "metallic repetitive hats",   "tone": "harsh, hypnotic",       "role": "1/16 hypnotic"},
+        "open_hat": {"type": "metallic open hat",          "tone": "industrial sustain",    "role": "syncopated accent"},
+        "perc":     {"type": "industrial textures",        "tone": "loop-based",            "role": "atmospheric layer"},
+    },
 }
 
 # Instrument options — restricted to piano and guitar families only.

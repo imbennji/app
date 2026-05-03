@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from data import (
     KEYS, GENRES, MOODS, COMPLEXITIES, CREATIVITY_MODES, SOUND_DEFAULTS,
     NOTE_TO_SEMITONE, SCALE_INTERVALS, INSTRUMENTS, GENRE_INSTRUMENTS,
+    DRUM_SOUND_DESIGN,
 )
 from music_engine import (
     root_to_midi, chord_from_roman, smooth_progression,
@@ -172,6 +173,9 @@ async def generate(req: GenerateRequest):
     if not sd:
         sd = {k: dict(v) for k, v in SOUND_DEFAULTS.items()}
 
+    # Per-element drum sound suggestions for this genre
+    drum_sd = {k: dict(v) for k, v in DRUM_SOUND_DESIGN.get(req.genre, DRUM_SOUND_DESIGN["pop"]).items()}
+
     # Override the chords sound-design "type" with the user-selected instrument
     sd["chords"] = {
         **sd.get("chords", {}),
@@ -234,6 +238,7 @@ async def generate(req: GenerateRequest):
         ],
         "layers": layers,
         "sound_design": sd,
+        "drum_sound_design": drum_sd,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     pattern["midi_base64"] = build_midi(pattern)
