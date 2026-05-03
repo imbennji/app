@@ -124,8 +124,12 @@ export default function ControlPanel({
       <Section title="Instrument" testid="section-instrument">
         <FieldLabel>Type</FieldLabel>
         <Select value={params.instrument || ""} onValueChange={(v) => update("instrument", v)}>
-          <SelectTrigger data-testid="instrument-select" className="bg-zinc-900 border-zinc-800 font-mono-tech rounded-tactical">
-            <SelectValue placeholder="Select instrument" />
+          <SelectTrigger data-testid="instrument-select" className="bg-zinc-900 border-zinc-800 font-mono-tech rounded-tactical h-9">
+            <SelectValue placeholder="Select instrument">
+              {params.instrument
+                ? (options.instruments.find((x) => x.id === params.instrument)?.label || params.instrument)
+                : null}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {(genreObj.instruments || []).map((id) => {

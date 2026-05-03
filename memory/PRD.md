@@ -9,7 +9,14 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
-## Implemented (Feb 03, 2026 — v1.2)
+## Implemented (Feb 03, 2026 — v1.3)
+### Iteration 4 features
+- **Renamed `rap` → `hiphop`** (official genre name) everywhere; hiphop drum pattern now uses **snare** (not clap) per genre convention
+- **Real drum samples** from `tonejs.github.io/audio/drum-samples/` — `acoustic-kit` (hiphop, pop), `Kit8` (trap), `breakbeat13` (house), `CR78` (techno). Massive sound-quality jump over synthesized drums; 808 still synthesized as MonoSynth (pitched), clap synthesized via NoiseSynth
+- **Instrument selector** — 9 instrument types (piano / electric_piano / rhodes / guitar_acoustic / guitar_clean / synth_pluck / synth_lead / synth_keys / bell), each genre exposes only its idiomatic subset; auto-resets to genre default on genre change
+- **Instrument drives**: GM program in MIDI export (chords track always; main_melody too if lead-style), Tone.js preview synth (Casio piano sampler for `piano`, FMSynth+chorus for `rhodes`, PluckSynth for guitar, AMSynth for bell, etc.), and overrides `sound_design.chords.type` with the instrument label
+- **Genre-aware Tone.js synths** — main melody / counter / pad / texture sound shifts per genre (e.g. trap/hiphop melody has higher harmonicity)
+
 ### Iteration 3 features
 - **Rap genre** — BPM 70-100 (default 88), sparse head-nodding feel, 808-driven low end, hat rolls
 - **Accurate drum patterns per genre** — kick, snare/clap (genre-specific), closed hat with 1/32 rolls (fractional steps), open hat, perc/rim, 808 sub-bass following chord roots
