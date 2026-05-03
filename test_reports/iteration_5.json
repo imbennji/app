@@ -1,0 +1,49 @@
+{
+  "summary": "Iter5 testing: verified simplified piano+guitar instrument catalog (5 instruments), love mood + progressions, family-driven main-melody synth (bell vs pluck), and flat-key chord spelling for F major / D minor / G minor. 16/17 backend tests passed; 1 bug: F# minor incorrectly renders with flats (Gbm, Db) because of a substring match. Frontend checks all passed (mood-love exists, dropdown restricted to 5 piano/guitar instruments, F major renders Bb, guitar_clean->guitar pluck lead, piano->soft bell lead).",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "/api/generate (music_engine.chord_from_roman)",
+        "issue": "F# minor returns chord names with flats (e.g. 'Gbm', 'Db') instead of sharps ('F#m', 'C#'). Root cause: `use_flats = (key_root_name or '')[0] in {'F'} or ...` at /app/backend/music_engine.py:53 — the prefix check `[0] in {'F'}` matches both 'F' and 'F#'. Should compare exact root against FLAT_KEY_ROOTS: e.g. `use_flats = key_root_name == 'F' or (key_root_name in {'D','G'} and scale_type == 'minor')`. This breaks the iter5 requirement: 'F# minor still uses sharps since it's a sharp key'. Actual chord names generated: ['Gbm','Bm','D','Db'].",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "ChordDisplay note labels",
+        "issues": ["Chord title correctly shows 'Bb' in F major, but the small per-note labels on the right show 'A#3 D4 F4' — mixing flats (title) and sharps (notes) for the same chord. `midiToName` in /app/frontend/src/lib/constants.js uses a sharp-only mapping and should mirror the backend's flat/sharp decision (e.g. accept a `useFlats` hint derived from pattern.key or simply detect the key's tonic/scale and select SEMITONE_TO_NOTE_FLAT accordingly). Minor cosmetic inconsistency."]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter5_features.py",
+    "/app/test_reports/pytest/iter5_results.xml"
+  ],
+  "action_items": [
+    "Fix /app/backend/music_engine.py line 53: change `(key_root_name or '')[0] in {'F'}` to an exact-root match against FLAT_KEY_ROOTS (e.g. `key_root_name == 'F'`) so F# minor stays sharp-spelled.",
+    "(Optional/minor) Make the ChordDisplay per-note labels key-aware — reuse the same flat/sharp rule as the backend so Bb chord's notes render 'Bb3 D4 F4' instead of 'A#3 D4 F4'."
+  ],
+  "critical_code_review_comments": [
+    "music_engine.chord_from_roman flat-detection is fragile: string prefix check instead of exact set membership. Prefer `key_root_name in FLAT_KEY_ROOTS` (and scale gate for minor keys).",
+    "server.py: instruments outside GENRE_INSTRUMENTS silently coerce to genre default (design choice per iter5 notes, confirmed working). Consider logging a warning when this happens to aid debugging.",
+    "Frontend midiToName lacks a `useFlats` option — duplicates music theory logic that already exists on backend. Consider sending note display names from the API (`chords[i].note_names`) to avoid drift.",
+    "Frontend dropdown correctly filters to genre.instruments only; tested-id `instrument-bell` / `instrument-synth_pluck` not present in DOM."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter5_features.py (new)"
+  ],
+  "success_rate": {
+    "backend": "94%",
+    "frontend": "100%"
+  },
+  "seed_data_creation": "none — tests generate ephemeral patterns via POST /api/generate",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iter5 validation. Backend bug: music_engine.py line 53 `use_flats` rule matches F# as well as F because of `[0] in {'F'}` substring check — causes F# minor to print Gbm/Db instead of F#m/C#. All other iter5 changes (5 instruments, love mood+progressions, family-driven main_melody override, F major/D minor/G minor flat spelling, invalid-instrument fallback, UI filtering) verified working. Run `REACT_APP_BACKEND_URL=<url> pytest /app/backend/tests/test_iter5_features.py -v` after the fix to confirm F# minor test passes. Frontend shows Bb correctly in chord title but note labels still use sharps (A# D F) — same root cause class, but only a cosmetic issue.",
+  "rca of the issue": "/app/backend/music_engine.py:53 — `use_flats = (key_root_name or '')[0] in {'F'} or (key_root_name in {'D','G'} and scale_type == 'minor')`. The expression `(key_root_name or '')[0] in {'F'}` evaluates to True for both `'F'` (F major, desired) and `'F#'` (F# minor, NOT desired). Fix: `use_flats = key_root_name == 'F' or (key_root_name in {'D','G'} and scale_type == 'minor')`. Reproduction: POST /api/generate {genre:'pop', mood:'sad', key_strategy:'specific', key_name:'F# minor', bars:4} repeatedly until a progression includes non-tonic chords; observed names include 'Gbm' and 'Db' — should be 'F#m' and 'C#'. Expected: F# minor should use SEMITONE_TO_NOTE (sharps)."
+}

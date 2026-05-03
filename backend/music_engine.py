@@ -4,6 +4,7 @@ from data import (
     NOTE_TO_SEMITONE, SCALE_INTERVALS, DEGREE_QUALITY, CHORD_INTERVALS,
     ROMAN_TO_DEGREE, KEYS, GENRES, PROGRESSIONS_MAJOR, PROGRESSIONS_MINOR,
     SEVENTH_FOR, DRUM_PATTERNS, DRUM_KEYS, EIGHT_OH_EIGHT_PATTERNS,
+    SEMITONE_TO_NOTE, SEMITONE_TO_NOTE_FLAT,
 )
 
 
@@ -22,7 +23,7 @@ def get_scale_notes(root_midi: int, scale_type: str, octaves: int = 2):
     return notes
 
 
-def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_offset: int = 0, extended: bool = False):
+def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_offset: int = 0, extended: bool = False, key_root_name: str = None):
     """Generate a triad (or 7th chord if extended=True) from a roman numeral.
     Returns dict {name, degree, midi_notes, quality}.
     """
@@ -43,19 +44,20 @@ def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_off
         quality = "min"
 
     if extended:
-        # Use 7th chords; V in any key gets dominant-7 for tension
         if degree == 4 and quality == "maj":
             quality = "dom7"
         else:
             quality = SEVENTH_FOR.get(quality, quality)
 
     triad = [chord_root + i for i in CHORD_INTERVALS[quality]]
-    name = _chord_name(chord_root, quality)
+    use_flats = (key_root_name or "")[0] in {"F"} or (key_root_name in {"D", "G"} and scale_type == "minor")
+    name = _chord_name(chord_root, quality, use_flats=use_flats)
     return {"name": name, "degree": roman, "quality": quality, "midi_notes": triad}
 
 
-def _chord_name(root_midi: int, quality: str) -> str:
-    note = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][root_midi % 12]
+def _chord_name(root_midi: int, quality: str, use_flats: bool = False) -> str:
+    notes = SEMITONE_TO_NOTE_FLAT if use_flats else SEMITONE_TO_NOTE
+    note = notes[root_midi % 12]
     suffix = {
         "maj": "", "min": "m", "dim": "°",
         "maj7": "maj7", "min7": "m7", "dom7": "7", "m7b5": "m7b5",

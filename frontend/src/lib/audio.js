@@ -124,7 +124,18 @@ function buildLayerSynth(layer, genre) {
   const dest = masterFx.input;
   switch (layer) {
     case "main_melody": {
-      // Genre-tuned melody lead
+      // Genre + instrument-family-aware melody lead.
+      const melodyPreset = (synths && synths.chords && synths.chords._melody_preset) || "bell";
+      if (melodyPreset === "pluck") {
+        const reverb = new Tone.Reverb({ decay: 1.6, wet: 0.18 }).connect(dest);
+        const synth = new Tone.PolySynth(Tone.PluckSynth, {
+          attackNoise: 0.6, dampening: 5500, resonance: 0.86,
+        }).connect(reverb);
+        synth.volume.value = -6;
+        synth._fx = [reverb];
+        return synth;
+      }
+      // Bell pluck (piano family default)
       const delay = new Tone.PingPongDelay({ delayTime: "8n", feedback: 0.18, wet: 0.22 }).connect(dest);
       const filter = new Tone.Filter({ type: "lowpass", frequency: 6500 }).connect(delay);
       const synth = new Tone.PolySynth(Tone.AMSynth, {
@@ -281,6 +292,8 @@ export async function startPlayback(pattern, { onTick, loop = true, enabledLayer
   synths = {};
   // Chord layer uses the user-selected instrument
   synths.chords = buildInstrument(tonePreset);
+  // Tag the melody preset on the chords synth so the main_melody builder picks the right tone
+  synths.chords._melody_preset = pattern.instrument_data?.melody_preset || "bell";
   // Other layers use genre-aware defaults
   for (const layer of ["main_melody", "counter_melody", "pad", "texture"]) {
     synths[layer] = buildLayerSynth(layer, pattern.genre);

@@ -123,7 +123,7 @@ async def generate(req: GenerateRequest):
     roman_prog = pick_progression(key["scale"], req.mood)
     key_root_midi = root_to_midi(key["root"], octave=3)
     chord_objs = [
-        chord_from_roman(r, key_root_midi, key["scale"], extended=req.extended_harmony)
+        chord_from_roman(r, key_root_midi, key["scale"], extended=req.extended_harmony, key_root_name=key["root"])
         for r in roman_prog
     ]
     chord_objs = smooth_progression(chord_objs)
@@ -177,6 +177,22 @@ async def generate(req: GenerateRequest):
         **sd.get("chords", {}),
         "type": instrument_data["label"].lower(),
     }
+    # Auto-match main melody to instrument family: piano family -> bell, guitar -> pluck
+    melody_preset = instrument_data.get("melody_preset", "bell")
+    if melody_preset == "pluck":
+        sd["main_melody"] = {
+            "type": "guitar pluck lead",
+            "tone": "warm, woody, articulate",
+            "texture": "plucked, decaying",
+            "role": "primary emotional focus, complements the guitar chords",
+        }
+    else:
+        sd["main_melody"] = {
+            "type": "soft bell lead",
+            "tone": "bright, crystalline",
+            "texture": "sharp attack, clean tail",
+            "role": "primary emotional focus, sits on top of the piano",
+        }
 
     layers = {
         "chords": chord_notes if "chords" in enabled else [],
@@ -272,7 +288,7 @@ async def remix_layer(pattern_id: str, body: dict):
 
     # Reconstruct chord objects from stored progression so we can re-derive layers
     chord_objs = [
-        chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False))
+        chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False), key_root_name=key["root"])
         for r in src["progression_roman"]
     ]
     chord_objs = smooth_progression(chord_objs)
@@ -319,7 +335,7 @@ async def remix_layer(pattern_id: str, body: dict):
         # Pick a NEW progression for the same key/mood, regenerate dependent layers
         new_roman = pick_progression(key["scale"], src["mood"])
         new_chord_objs = [
-            chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False))
+            chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False), key_root_name=key["root"])
             for r in new_roman
         ]
         new_chord_objs = smooth_progression(new_chord_objs)

@@ -8,6 +8,11 @@ NOTE_TO_SEMITONE = {
 }
 
 SEMITONE_TO_NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+SEMITONE_TO_NOTE_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+
+# Keys whose tonic uses a flat for proper notation; their chord names should
+# spell accidentals as flats (Bb, Eb) instead of sharps (A#, D#).
+FLAT_KEY_ROOTS = {"F", "D", "G"}  # F major, D minor, G minor (F major→Bb; D minor→Bb; G minor→Bb,Eb)
 
 # Scale intervals from root
 SCALE_INTERVALS = {
@@ -48,18 +53,18 @@ ROMAN_TO_DEGREE = {
 # All keys with emotional descriptions
 KEYS = [
     {"name": "F# minor", "root": "F#", "scale": "minor", "emotion": "dark, emotional, introspective", "moods": ["dark", "sad", "ambient"]},
-    {"name": "D minor", "root": "D", "scale": "minor", "emotion": "sad, dramatic", "moods": ["sad", "dark"]},
-    {"name": "A minor", "root": "A", "scale": "minor", "emotion": "neutral sad, melodic", "moods": ["sad", "ambient"]},
-    {"name": "C# minor", "root": "C#", "scale": "minor", "emotion": "emotional, modern, ambient", "moods": ["ambient", "sad", "dark"]},
-    {"name": "G minor", "root": "G", "scale": "minor", "emotion": "dark, aggressive", "moods": ["dark", "aggressive"]},
-    {"name": "E minor", "root": "E", "scale": "minor", "emotion": "nostalgic, emotional", "moods": ["sad", "ambient"]},
-    {"name": "B minor", "root": "B", "scale": "minor", "emotion": "deep, moody", "moods": ["dark", "sad"]},
-    {"name": "C major", "root": "C", "scale": "major", "emotion": "happy, simple, clean", "moods": ["happy"]},
-    {"name": "G major", "root": "G", "scale": "major", "emotion": "bright, uplifting", "moods": ["happy"]},
-    {"name": "D major", "root": "D", "scale": "major", "emotion": "energetic, positive", "moods": ["happy", "aggressive"]},
-    {"name": "A major", "root": "A", "scale": "major", "emotion": "emotional but hopeful", "moods": ["happy", "ambient"]},
-    {"name": "F major", "root": "F", "scale": "major", "emotion": "warm, soft", "moods": ["ambient", "happy"]},
-    {"name": "E major", "root": "E", "scale": "major", "emotion": "bright, modern", "moods": ["happy"]},
+    {"name": "D minor",  "root": "D",  "scale": "minor", "emotion": "sad, dramatic",                 "moods": ["sad", "dark", "love"]},
+    {"name": "A minor",  "root": "A",  "scale": "minor", "emotion": "neutral sad, melodic",          "moods": ["sad", "ambient", "love"]},
+    {"name": "C# minor", "root": "C#", "scale": "minor", "emotion": "emotional, modern, ambient",    "moods": ["ambient", "sad", "dark", "love"]},
+    {"name": "G minor",  "root": "G",  "scale": "minor", "emotion": "dark, aggressive",              "moods": ["dark", "aggressive"]},
+    {"name": "E minor",  "root": "E",  "scale": "minor", "emotion": "nostalgic, emotional",          "moods": ["sad", "ambient", "love"]},
+    {"name": "B minor",  "root": "B",  "scale": "minor", "emotion": "deep, moody",                   "moods": ["dark", "sad"]},
+    {"name": "C major",  "root": "C",  "scale": "major", "emotion": "happy, simple, clean",          "moods": ["happy"]},
+    {"name": "G major",  "root": "G",  "scale": "major", "emotion": "bright, uplifting",             "moods": ["happy"]},
+    {"name": "D major",  "root": "D",  "scale": "major", "emotion": "energetic, positive",           "moods": ["happy", "aggressive"]},
+    {"name": "A major",  "root": "A",  "scale": "major", "emotion": "emotional but hopeful",         "moods": ["happy", "ambient", "love"]},
+    {"name": "F major",  "root": "F",  "scale": "major", "emotion": "warm, soft, romantic",          "moods": ["ambient", "happy", "love"]},
+    {"name": "E major",  "root": "E",  "scale": "major", "emotion": "bright, modern",                "moods": ["happy", "love"]},
 ]
 
 # Genre BPM ranges and groove rules.
@@ -212,47 +217,44 @@ EIGHT_OH_EIGHT_PATTERNS = {
     "trap":   [(0, 10), (10, 6)],     # punchy slide-style
 }
 
-# Instrument options for the chords / main melody layer.
-# Each instrument has a GM program (used in MIDI export) and a tone_preset id
-# (used by frontend audio engine to choose synth/sampler).
+# Instrument options — restricted to piano and guitar families only.
+# `melody_preset` drives the main-melody synth: piano family -> bell, guitar family -> pluck.
 INSTRUMENTS = {
-    "piano":            {"label": "Acoustic Piano",   "gm": 0,  "tone_preset": "piano"},
-    "electric_piano":   {"label": "Electric Piano",   "gm": 4,  "tone_preset": "electric_piano"},
-    "rhodes":           {"label": "Rhodes",           "gm": 4,  "tone_preset": "rhodes"},
-    "guitar_acoustic":  {"label": "Acoustic Guitar",  "gm": 25, "tone_preset": "guitar_acoustic"},
-    "guitar_clean":     {"label": "Clean Guitar",     "gm": 27, "tone_preset": "guitar_clean"},
-    "synth_pluck":      {"label": "Synth Pluck",      "gm": 80, "tone_preset": "synth_pluck"},
-    "synth_lead":       {"label": "Synth Lead",       "gm": 81, "tone_preset": "synth_lead"},
-    "synth_keys":       {"label": "Synth Keys",       "gm": 88, "tone_preset": "synth_keys"},
-    "bell":             {"label": "Bell",             "gm": 14, "tone_preset": "bell"},
+    "piano":           {"label": "Acoustic Piano",  "family": "piano", "gm": 0,  "tone_preset": "piano",          "melody_preset": "bell"},
+    "electric_piano":  {"label": "Electric Piano",  "family": "piano", "gm": 4,  "tone_preset": "electric_piano", "melody_preset": "bell"},
+    "rhodes":          {"label": "Rhodes",          "family": "piano", "gm": 4,  "tone_preset": "rhodes",         "melody_preset": "bell"},
+    "guitar_acoustic": {"label": "Acoustic Guitar", "family": "guitar","gm": 25, "tone_preset": "guitar_acoustic","melody_preset": "pluck"},
+    "guitar_clean":    {"label": "Clean Guitar",    "family": "guitar","gm": 27, "tone_preset": "guitar_clean",   "melody_preset": "pluck"},
 }
 
 # Recommended instruments per genre (in display order). First entry is the default.
 GENRE_INSTRUMENTS = {
-    "hiphop": ["rhodes", "piano", "electric_piano", "guitar_acoustic", "synth_keys", "bell"],
-    "trap":   ["bell", "synth_pluck", "rhodes", "synth_keys", "piano"],
-    "pop":    ["piano", "electric_piano", "guitar_clean", "synth_pluck", "synth_lead"],
-    "house":  ["rhodes", "synth_pluck", "synth_lead", "piano", "electric_piano"],
-    "techno": ["synth_pluck", "synth_lead", "synth_keys", "bell", "rhodes"],
+    "hiphop": ["rhodes", "piano", "electric_piano", "guitar_acoustic"],
+    "trap":   ["rhodes", "electric_piano", "piano", "guitar_clean"],
+    "pop":    ["piano", "electric_piano", "guitar_clean", "guitar_acoustic"],
+    "house":  ["rhodes", "electric_piano", "piano"],
+    "techno": ["electric_piano", "rhodes", "piano"],
 }
 
 # Mood -> chord progression (Roman numerals, 4 chords)
 PROGRESSIONS_MAJOR = {
-    "happy": [["I", "V", "vi", "IV"], ["I", "IV", "V", "I"]],
-    "ambient": [["I", "iii", "vi", "IV"], ["I", "vi", "IV", "V"]],
-    "sad": [["vi", "IV", "I", "V"], ["IV", "I", "V", "vi"]],
-    "dark": [["vi", "IV", "ii", "V"], ["iii", "vi", "IV", "I"]],
+    "happy":      [["I", "V", "vi", "IV"], ["I", "IV", "V", "I"]],
+    "love":       [["I", "vi", "IV", "V"], ["IV", "V", "iii", "vi"], ["I", "V", "vi", "iii"]],
+    "ambient":    [["I", "iii", "vi", "IV"], ["I", "vi", "IV", "V"]],
+    "sad":        [["vi", "IV", "I", "V"], ["IV", "I", "V", "vi"]],
+    "dark":       [["vi", "IV", "ii", "V"], ["iii", "vi", "IV", "I"]],
     "aggressive": [["I", "V", "IV", "V"], ["I", "vi", "IV", "V"]],
 }
 PROGRESSIONS_MINOR = {
-    "sad": [["i", "VI", "III", "VII"], ["i", "iv", "VI", "V"]],
-    "dark": [["i", "iv", "VII", "III"], ["i", "VI", "iv", "V"]],
-    "ambient": [["i", "III", "VI", "iv"], ["i", "VII", "VI", "VII"]],
-    "happy": [["i", "VII", "VI", "VII"], ["III", "VII", "i", "VI"]],
+    "sad":        [["i", "VI", "III", "VII"], ["i", "iv", "VI", "V"]],
+    "dark":       [["i", "iv", "VII", "III"], ["i", "VI", "iv", "V"]],
+    "love":       [["i", "VI", "iv", "V"], ["i", "iv", "VII", "III"], ["VI", "III", "i", "iv"]],
+    "ambient":    [["i", "III", "VI", "iv"], ["i", "VII", "VI", "VII"]],
+    "happy":      [["i", "VII", "VI", "VII"], ["III", "VII", "i", "VI"]],
     "aggressive": [["i", "VII", "VI", "V"], ["i", "iv", "v", "i"]],
 }
 
-MOODS = ["sad", "dark", "happy", "ambient", "aggressive"]
+MOODS = ["sad", "dark", "happy", "love", "ambient", "aggressive"]
 
 COMPLEXITIES = ["simple", "medium", "complex"]
 
