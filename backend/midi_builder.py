@@ -76,7 +76,28 @@ def build_midi(pattern):
     for layer_name, notes in pattern["layers"].items():
         if not notes:
             continue
-        mid.tracks.append(_layer_to_track(layer_name, notes))
+        if layer_name == "drums":
+            # Split out 808 onto its own pitched track (channel 5, Synth Bass)
+            drum_notes = [n for n in notes if n.get("drum_role") != "808"]
+            sub_notes = [n for n in notes if n.get("drum_role") == "808"]
+            if drum_notes:
+                mid.tracks.append(_layer_to_track("drums", drum_notes))
+            if sub_notes:
+                bass_track = MidiTrack()
+                bass_track.append(MetaMessage("track_name", name="bass_808", time=0))
+                bass_track.append(Message("program_change", channel=5, program=38, time=0))
+                events = _events_from_notes(sub_notes)
+                last_tick = 0
+                for tick, etype, note, vel in events:
+                    delta = tick - last_tick
+                    if etype == "on":
+                        bass_track.append(Message("note_on", channel=5, note=note, velocity=vel, time=delta))
+                    else:
+                        bass_track.append(Message("note_off", channel=5, note=note, velocity=0, time=delta))
+                    last_tick = tick
+                mid.tracks.append(bass_track)
+        else:
+            mid.tracks.append(_layer_to_track(layer_name, notes))
 
     buf = BytesIO()
     mid.save(file=buf)
@@ -123,8 +144,44 @@ def build_zip_per_layer(pattern):
         for layer_name, notes in pattern["layers"].items():
             if not notes:
                 continue
-            zf.writestr(f"{base}/{layer_name}.mid", build_layer_midi(pattern, layer_name))
+            if layer_name == "drums":
+                drum_notes = [n for n in notes if n.get("drum_role") != "808"]
+                sub_notes = [n for n in notes if n.get("drum_role") == "808"]
+                if drum_notes:
+                    pat_drums = {**pattern, "layers": {**pattern["layers"], "drums": drum_notes}}
+                    zf.writestr(f"{base}/drums.mid", build_layer_midi(pat_drums, "drums"))
+                if sub_notes:
+                    # Render 808 as a pitched bass layer on channel 0 with synth-bass program
+                    pat_808 = {**pattern, "layers": {**pattern["layers"], "bass_808": sub_notes}}
+                    # use a dedicated builder path for 808 since it's pitched
+                    zf.writestr(f"{base}/bass_808.mid", _build_pitched_bass_midi(pat_808, sub_notes))
+            else:
+                zf.writestr(f"{base}/{layer_name}.mid", build_layer_midi(pattern, layer_name))
         # Always include the combined file too
         combined = base64.b64decode(pattern["midi_base64"])
         zf.writestr(f"{base}/{base}_combined.mid", combined)
+    return buf.getvalue()
+
+
+def _build_pitched_bass_midi(pattern, sub_notes):
+    """Single-layer .mid for 808 sub-bass on channel 0 with Synth Bass program."""
+    mid = MidiFile(ticks_per_beat=TICKS_PER_BEAT)
+    tempo_track = MidiTrack()
+    mid.tracks.append(tempo_track)
+    _add_meta(tempo_track, pattern["bpm"], f"bass_808 - {pattern['key']}")
+    track = MidiTrack()
+    track.append(MetaMessage("track_name", name="bass_808", time=0))
+    track.append(Message("program_change", channel=0, program=38, time=0))
+    events = _events_from_notes(sub_notes)
+    last_tick = 0
+    for tick, etype, note, vel in events:
+        delta = tick - last_tick
+        if etype == "on":
+            track.append(Message("note_on", channel=0, note=note, velocity=vel, time=delta))
+        else:
+            track.append(Message("note_off", channel=0, note=note, velocity=0, time=delta))
+        last_tick = tick
+    mid.tracks.append(track)
+    buf = BytesIO()
+    mid.save(file=buf)
     return buf.getvalue()

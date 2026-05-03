@@ -1,5 +1,5 @@
 import React from "react";
-import { Play, Square, Download, History as HistoryIcon, Repeat, Share2, ChevronDown, FileMusic, FileArchive } from "lucide-react";
+import { Play, Square, Download, History as HistoryIcon, Repeat, Share2, ChevronDown, FileMusic, FileArchive, RefreshCw } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Switch } from "./ui/switch";
 import { LAYER_COLORS, LAYER_LABELS } from "../lib/constants";
@@ -7,9 +7,11 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem
 } from "./ui/dropdown-menu";
 
+const REMIXABLE = new Set(["main_melody", "counter_melody", "chords", "drums"]);
+
 export default function Transport({
   pattern, isPlaying, onPlay, onStop, onDownload, onDownloadZip, onShare,
-  loop, setLoop, visibleLayers, toggleLayer, onOpenHistory
+  loop, setLoop, visibleLayers, toggleLayer, onOpenHistory, onRemix, remixing
 }) {
   const disabled = !pattern;
   return (
@@ -83,19 +85,32 @@ export default function Transport({
       {pattern && (
         <div className="flex items-center gap-3 flex-wrap" data-testid="layer-toggles">
           {Object.keys(LAYER_LABELS).map((l) => (
-            <label key={l} className="flex items-center gap-1.5 cursor-pointer select-none">
+            <div key={l} className="flex items-center gap-1.5">
               <Switch
                 data-testid={`layer-toggle-${l}`}
                 checked={visibleLayers.has(l)}
                 onCheckedChange={() => toggleLayer(l)}
               />
               <span
-                className="font-mono-tech text-[10px] uppercase tracking-wider"
+                className="font-mono-tech text-[10px] uppercase tracking-wider select-none"
                 style={{ color: visibleLayers.has(l) ? LAYER_COLORS[l] : "#52525B" }}
               >
                 {LAYER_LABELS[l]}
               </span>
-            </label>
+              {REMIXABLE.has(l) && (
+                <button
+                  data-testid={`remix-${l}`}
+                  onClick={() => onRemix && onRemix(l)}
+                  disabled={remixing}
+                  title={`Remix ${LAYER_LABELS[l]}`}
+                  className={cn(
+                    "w-5 h-5 flex items-center justify-center text-zinc-600 hover:text-cyan-300 disabled:opacity-30",
+                  )}
+                >
+                  <RefreshCw size={11} strokeWidth={2} className={remixing === l ? "animate-spin" : ""} />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}

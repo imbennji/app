@@ -67,20 +67,37 @@ KEYS = [
 # The bar index modulo len(variations) selects the rhythm pattern, giving subtle
 # per-chord variation across the loop.
 GENRES = {
+    "rap": {
+        "bpm_range": [70, 100],
+        "default_bpm": 88,
+        "description": "raw, head-nodding, vocal-driven",
+        "chord_pattern": [(0, 16)],
+        "chord_variations": [
+            [(0, 16)],
+            [(0, 16)],
+            [(0, 14), (14, 2)],
+            [(0, 8), (8, 4), (12, 4)],
+        ],
+        "melody_density": "sparse",
+        "swing_default": 0.0,
+        "rhythm_grid": [0, 4, 6, 10],
+        "uses_808": True,
+    },
     "trap": {
         "bpm_range": [130, 170],
         "default_bpm": 140,
         "description": "sparse, emotional, melodic",
         "chord_pattern": [(0, 16)],
         "chord_variations": [
-            [(0, 16)],                      # bar 1: one long sustain
-            [(0, 16)],                      # bar 2: same
-            [(0, 12), (12, 4)],             # bar 3: hit + late stab
-            [(0, 6), (6, 2), (10, 6)],      # bar 4: stutter for tension before loop
+            [(0, 16)],
+            [(0, 16)],
+            [(0, 12), (12, 4)],
+            [(0, 6), (6, 2), (10, 6)],
         ],
         "melody_density": "sparse",
         "swing_default": 0.0,
         "rhythm_grid": [0, 6, 8, 10, 14],
+        "uses_808": True,
     },
     "pop": {
         "bpm_range": [90, 130],
@@ -129,45 +146,70 @@ GENRES = {
     },
 }
 
-# Drum patterns per genre. GM drum keys: 36 kick, 38 snare, 39 clap, 42 closed-hat,
-# 46 open-hat, 49 crash. Each entry is list of (step_in_16ths, velocity).
+# Drum patterns per genre. GM drum keys: 36 kick, 38 snare, 39 clap,
+# 37 side-stick (rim), 42 closed-hat, 44 pedal-hat, 46 open-hat,
+# 49 crash, 56 cowbell. Each entry is list of (step, velocity) at 1/16 grid;
+# fractional steps create hi-hat rolls (e.g. 7.5 = mid-step 1/32).
 DRUM_PATTERNS = {
+    "rap": {
+        "kick":     [(0, 115), (7, 95), (10, 105)],
+        "clap":     [(4, 105), (12, 105)],
+        "hat":      [(0, 75), (2, 60), (4, 75), (6, 60), (7, 55), (7.5, 50),
+                     (8, 75), (10, 60), (11, 55), (11.5, 50), (12, 75),
+                     (14, 60), (15, 55), (15.5, 50)],
+        "open_hat": [(14, 70)],
+        "perc":     [(3, 55), (11, 55)],
+    },
     "trap": {
-        "kick":      [(0, 110), (6, 95), (10, 100)],
-        "snare":     [(4, 105), (12, 105)],
-        "hat":       [(0, 70), (2, 60), (4, 70), (6, 60), (7, 50), (8, 70),
-                      (10, 60), (11, 50), (11.5, 50), (12, 70), (14, 60)],
-        "open_hat":  [(14, 65)],
+        "kick":      [(0, 115), (6, 90), (10, 105), (14, 80)],
+        "clap":      [(4, 110), (12, 110)],
+        "hat":       [(0, 80), (2, 65), (4, 80), (6, 65), (7, 60), (7.5, 55),
+                      (8, 80), (10, 65), (11, 60), (11.5, 55), (11.75, 50),
+                      (12, 80), (14, 65), (15, 60), (15.5, 55)],
+        "open_hat":  [(14, 70)],
+        "perc":      [(3, 60), (11, 55)],
     },
     "pop": {
         "kick":      [(0, 110), (8, 110)],
         "snare":     [(4, 100), (12, 100)],
-        "hat":       [(0, 70), (2, 60), (4, 70), (6, 60),
-                      (8, 70), (10, 60), (12, 70), (14, 60)],
-        "open_hat":  [(14, 65)],
+        "hat":       [(0, 75), (2, 65), (4, 75), (6, 65),
+                      (8, 75), (10, 65), (12, 75), (14, 65)],
+        "open_hat":  [(14, 70)],
+        "perc":      [(2, 50), (6, 50), (10, 50), (14, 50)],
     },
     "house": {
-        "kick":      [(0, 110), (4, 110), (8, 110), (12, 110)],
-        "clap":      [(4, 100), (12, 100)],
-        "hat":       [(2, 70), (6, 70), (10, 70), (14, 70)],
-        "open_hat":  [(2, 60), (10, 60)],
+        "kick":      [(0, 115), (4, 115), (8, 115), (12, 115)],
+        "clap":      [(4, 105), (12, 105)],
+        "hat":       [(2, 75), (6, 75), (10, 75), (14, 75)],
+        "open_hat":  [(2, 65), (10, 65)],
+        "perc":      [(11, 55), (15, 50)],
     },
     "techno": {
-        "kick":      [(0, 115), (4, 115), (8, 115), (12, 115)],
-        "snare":     [(4, 70), (12, 70)],
-        "hat":       [(0, 60), (2, 70), (4, 60), (6, 70),
-                      (8, 60), (10, 70), (12, 60), (14, 70)],
-        "open_hat":  [(14, 75)],
+        "kick":      [(0, 118), (4, 118), (8, 118), (12, 118)],
+        "snare":     [(4, 60), (12, 60)],
+        "hat":       [(0, 65), (2, 75), (4, 65), (6, 75),
+                      (8, 65), (10, 75), (12, 65), (14, 75)],
+        "open_hat":  [(14, 80)],
+        "perc":      [(3, 55), (7, 55), (11, 55), (15, 55)],
     },
 }
 
 DRUM_KEYS = {
-    "kick": 36,
-    "snare": 38,
-    "clap": 39,
-    "hat": 42,        # closed hat
-    "open_hat": 46,
-    "crash": 49,
+    "kick":     36,  # Bass Drum 1
+    "snare":    38,  # Acoustic Snare
+    "clap":     39,  # Hand Clap
+    "rim":      37,  # Side Stick
+    "hat":      42,  # Closed Hi-Hat
+    "open_hat": 46,  # Open Hi-Hat
+    "perc":     56,  # Cowbell (used as generic perc)
+    "crash":    49,
+}
+
+# Genre-specific 808 sub-bass rhythm patterns (positions in 16ths within a bar).
+# Each tuple: (step, sustain_in_16ths). Pitch is set elsewhere from chord root.
+EIGHT_OH_EIGHT_PATTERNS = {
+    "rap":   [(0, 16)],              # one long 808 per chord
+    "trap":  [(0, 10), (10, 6)],     # punchy slide-style
 }
 
 # Mood -> chord progression (Roman numerals, 4 chords)

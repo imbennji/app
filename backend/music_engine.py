@@ -3,7 +3,7 @@ import random
 from data import (
     NOTE_TO_SEMITONE, SCALE_INTERVALS, DEGREE_QUALITY, CHORD_INTERVALS,
     ROMAN_TO_DEGREE, KEYS, GENRES, PROGRESSIONS_MAJOR, PROGRESSIONS_MINOR,
-    SEVENTH_FOR, DRUM_PATTERNS, DRUM_KEYS,
+    SEVENTH_FOR, DRUM_PATTERNS, DRUM_KEYS, EIGHT_OH_EIGHT_PATTERNS,
 )
 
 
@@ -137,17 +137,20 @@ def build_chord_layer(progression_chords, bars: int, genre: str):
     return notes, chord_events
 
 
-def build_drum_layer(genre: str, bars: int):
-    """Build a drum pattern using GM percussion keys.
-    Returns flat list of notes with `drum_role` tag for color hinting.
+def build_drum_layer(genre: str, bars: int, progression_chords=None):
+    """Build a drum pattern using GM percussion keys + an 808 sub-bass when
+    appropriate. The 808 follows the chord root one octave below middle C.
+    Returns flat list of notes; each note has a `drum_role` tag for the UI/audio.
     """
     pattern = DRUM_PATTERNS.get(genre, {})
     notes = []
+    uses_808 = GENRES.get(genre, {}).get("uses_808", False)
+    eo_pattern = EIGHT_OH_EIGHT_PATTERNS.get(genre, []) if uses_808 else []
+
     for bar in range(bars):
         for role, hits in pattern.items():
             midi = DRUM_KEYS[role]
             for step, vel in hits:
-                # bar 4 fill: subtly add an extra snare/clap on last 1/16
                 notes.append({
                     "midi": midi,
                     "start": bar * 16 + step,
@@ -155,7 +158,21 @@ def build_drum_layer(genre: str, bars: int):
                     "velocity": vel,
                     "drum_role": role,
                 })
-        # Last-bar fill: extra hat roll on penultimate beat (only for 4 or 8 bar)
+        # 808 sub-bass tied to chord root of THIS bar
+        if eo_pattern and progression_chords:
+            chord = progression_chords[bar % len(progression_chords)]
+            # Chord root midi is the lowest note of the chord; transpose to ~C1-C2 range
+            root = chord["midi_notes"][0] % 12
+            sub_pitch = 24 + root  # C1 = 24, sit between 24-35
+            for step, dur in eo_pattern:
+                notes.append({
+                    "midi": sub_pitch,
+                    "start": bar * 16 + step,
+                    "duration": dur,
+                    "velocity": 110,
+                    "drum_role": "808",
+                })
+        # Last-bar fill: extra hat roll on penultimate beat
         if bar == bars - 1 and "hat" in pattern:
             for s in (13, 13.5, 14, 14.5, 15, 15.5):
                 notes.append({

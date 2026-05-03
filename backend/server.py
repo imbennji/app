@@ -124,7 +124,7 @@ async def generate(req: GenerateRequest):
     chord_notes, chord_events = build_chord_layer(chord_objs, req.bars, req.genre)
     pad_notes = build_pad_layer(chord_objs, req.bars)
     texture_notes = build_texture_layer(chord_objs, req.bars)
-    drum_notes = build_drum_layer(req.genre, req.bars) if req.drums_enabled else []
+    drum_notes = build_drum_layer(req.genre, req.bars, chord_objs) if req.drums_enabled else []
 
     scale_pcs_list = _scale_pcs(key["root"], key["scale"])
     chord_top = max(c["midi_notes"][-1] for c in chord_objs)
@@ -226,6 +226,117 @@ async def history_item(pattern_id: str):
     if not doc:
         raise HTTPException(404, "Not found")
     return doc
+
+
+@api_router.post("/remix/{pattern_id}")
+async def remix_layer(pattern_id: str, body: dict):
+    """Regenerate ONE layer of an existing pattern, preserving everything else.
+    Body: {"layer": "main_melody" | "counter_melody" | "chords" | "drums"}
+    Creates a NEW pattern (new id) so the original stays in history.
+    """
+    layer = body.get("layer", "main_melody")
+    if layer not in {"main_melody", "counter_melody", "chords", "drums"}:
+        raise HTTPException(400, f"Cannot remix layer: {layer}")
+
+    src = await db.patterns.find_one({"id": pattern_id}, {"_id": 0})
+    if not src:
+        raise HTTPException(404, "Source pattern not found")
+
+    key = find_key_by_name(src["key"])
+    if not key:
+        raise HTTPException(400, f"Invalid key in source: {src['key']}")
+
+    g = GENRES.get(src["genre"])
+    if not g:
+        raise HTTPException(400, f"Unknown genre in source: {src['genre']}")
+    key_root_midi = root_to_midi(key["root"], octave=3)
+
+    # Reconstruct chord objects from stored progression so we can re-derive layers
+    chord_objs = [
+        chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False))
+        for r in src["progression_roman"]
+    ]
+    chord_objs = smooth_progression(chord_objs)
+
+    new_layers = dict(src["layers"])
+    scale_pcs_list = _scale_pcs(key["root"], key["scale"])
+    chord_top = max(c["midi_notes"][-1] for c in chord_objs)
+    progression_names = [c["name"] for c in chord_objs]
+    use_ai = src.get("creativity_mode") in ("balanced", "creative")
+
+    if layer == "main_melody":
+        new_notes = None
+        if use_ai:
+            new_notes = await ai_main_melody(
+                src["genre"], key["name"], key["scale"], src["mood"],
+                progression_names, src["bars"], src["complexity"],
+                scale_pcs_list, chord_top,
+            )
+        if not new_notes:
+            new_notes = build_main_melody_rule(
+                chord_objs, src["bars"], src["genre"], src["complexity"],
+                key_root_midi, key["scale"],
+            )
+        if src.get("humanize"):
+            new_notes = humanize_notes(new_notes, amount=0.08)
+        if (src.get("swing") or 0) > 0:
+            new_notes = apply_swing(new_notes, src["swing"])
+        new_layers["main_melody"] = new_notes
+
+    elif layer == "counter_melody":
+        new_notes = None
+        if src.get("creativity_mode") == "creative":
+            new_notes = await ai_counter_melody(
+                src["genre"], key["name"], key["scale"], src["mood"],
+                progression_names, src["bars"], scale_pcs_list, chord_top,
+            )
+        if not new_notes:
+            new_notes = build_counter_melody_rule(chord_objs, src["bars"], key_root_midi, key["scale"])
+        if src.get("humanize"):
+            new_notes = humanize_notes(new_notes, amount=0.08)
+        new_layers["counter_melody"] = new_notes
+
+    elif layer == "chords":
+        # Pick a NEW progression for the same key/mood, regenerate dependent layers
+        new_roman = pick_progression(key["scale"], src["mood"])
+        new_chord_objs = [
+            chord_from_roman(r, key_root_midi, key["scale"], extended=src.get("extended_harmony", False))
+            for r in new_roman
+        ]
+        new_chord_objs = smooth_progression(new_chord_objs)
+        cn, ce = build_chord_layer(new_chord_objs, src["bars"], src["genre"])
+        new_layers["chords"] = cn
+        new_layers["pad"] = build_pad_layer(new_chord_objs, src["bars"])
+        new_layers["texture"] = build_texture_layer(new_chord_objs, src["bars"])
+        if src.get("drums_enabled"):
+            new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], new_chord_objs)
+        # Update chord progression metadata
+        src["progression_roman"] = new_roman
+        src["chords"] = [
+            {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}
+            for i, c in enumerate(ce)
+        ]
+        chord_objs = new_chord_objs  # for filename consistency
+
+    elif layer == "drums":
+        new_layers["drums"] = build_drum_layer(src["genre"], src["bars"], chord_objs)
+
+    new_pattern = {
+        **src,
+        "id": str(uuid.uuid4()),
+        "layers": new_layers,
+        "remixed_from": pattern_id,
+        "remixed_layer": layer,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    new_pattern["midi_base64"] = build_midi(new_pattern)
+
+    try:
+        await db.patterns.insert_one(dict(new_pattern))
+    except Exception as e:
+        logger.warning(f"Mongo insert failed: {e}")
+
+    return new_pattern
 
 
 @api_router.get("/midi/{pattern_id}")

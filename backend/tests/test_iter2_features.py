@@ -79,7 +79,7 @@ class TestDrums:
         assert len(drums) > 0, "drums layer empty"
         # All drum notes should be in the GM percussion range used
         drum_pitches = {n["midi"] for n in drums}
-        assert drum_pitches.issubset({36, 38, 39, 42, 46, 49}), f"unexpected drum pitches: {drum_pitches}"
+        assert drum_pitches.issubset({36, 38, 39, 42, 46, 49, 56, 37}), f"unexpected drum pitches: {drum_pitches}"
         # House should have kick on every beat (36 at 0,4,8,12 of bar)
         kicks = sorted(n["start"] for n in drums if n["midi"] == 36 and n["start"] < 16)
         assert 0 in kicks and 4 in kicks and 8 in kicks and 12 in kicks, f"house kick missing four-on-floor: {kicks}"

@@ -5,7 +5,7 @@ import Transport from "./Transport";
 import ChordDisplay from "./ChordDisplay";
 import SoundDesignPanel from "./SoundDesignPanel";
 import HistorySheet from "./HistorySheet";
-import { fetchOptions, generatePattern, fetchPattern, midiDownloadUrl, midiZipDownloadUrl } from "../lib/api";
+import { fetchOptions, generatePattern, fetchPattern, midiDownloadUrl, midiZipDownloadUrl, remixLayer } from "../lib/api";
 import { startPlayback, stopPlayback } from "../lib/audio";
 import { toast } from "sonner";
 
@@ -50,6 +50,7 @@ export default function Studio() {
   const [visibleLayers, setVisibleLayers] = useState(new Set(ALL_LAYERS));
   const [historyOpen, setHistoryOpen] = useState(false);
   const [playingNotes, setPlayingNotes] = useState({});
+  const [remixing, setRemixing] = useState(null);
   const playingTimers = useRef({});
 
   useEffect(() => {
@@ -156,6 +157,23 @@ export default function Studio() {
     }
   };
 
+  const onRemix = async (layer) => {
+    if (!pattern || remixing) return;
+    setRemixing(layer);
+    stopPlayback();
+    setIsPlaying(false);
+    try {
+      const p = await remixLayer(pattern.id, layer);
+      setPattern(p);
+      setQueryId(p.id);
+      toast.success(`Remixed · ${layer.replace("_", " ")}`);
+    } catch (e) {
+      toast.error("Remix failed: " + (e?.response?.data?.detail || e.message));
+    } finally {
+      setRemixing(null);
+    }
+  };
+
   const toggleLayer = (l) => {
     setVisibleLayers((prev) => {
       const next = new Set(prev);
@@ -192,6 +210,8 @@ export default function Studio() {
             visibleLayers={visibleLayers}
             toggleLayer={toggleLayer}
             onOpenHistory={() => setHistoryOpen(true)}
+            onRemix={onRemix}
+            remixing={remixing}
           />
           <div className="flex-1 min-h-0 overflow-hidden p-3" data-testid="piano-roll-wrap">
             <PianoRoll pattern={pattern} visibleLayers={visibleLayers} playingNotes={playingNotes} />

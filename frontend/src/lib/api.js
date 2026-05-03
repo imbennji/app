@@ -33,6 +33,11 @@ export async function deletePattern(id) {
   return data;
 }
 
+export async function remixLayer(id, layer) {
+  const { data } = await api.post(`/remix/${id}`, { layer });
+  return data;
+}
+
 export function midiDownloadUrl(id) {
   return `${API}/midi/${id}`;
 }
