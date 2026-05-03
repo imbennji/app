@@ -9,6 +9,24 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
+## Implemented (Feb 03, 2026 — v1.6)
+### Iteration 7 — Drum Stability System + Wiki page
+- **Drum Stability System** (full rewrite of `GENRE_DRUM_RULES` + `_gen_*` helpers in `data.py` / `music_engine.py`):
+  - **Locked base patterns** per genre — kicks, snare/clap, hats, open hats locked to fixed positions; variation only modifies AROUND the locked base (no random rewrites).
+  - **Variation budget** mapped to complexity: simple=10%, medium=18%, complex=25%.
+  - **Bar roles**: bars 1-2 = stable (locked only), bar 3 = light variation, bar 4 = fill (max variation, hat rolls, 808 splits). Repeats every 4 bars in 8-bar mode.
+  - **Kick rules**: minimum 1/8 spacing, max-per-bar caps (Trap 3-5, Hiphop 2-4, Pop 2-3, House/Techno fixed at 4 on-grid). Optional kicks come from genre-specific groove **zones** (e.g. Trap zones = before/after snare = steps 6,7,9,10,11), never random off-grid placement.
+  - **Snare rules**: locked positions never double-hit. Trap snare on beat 3 only; Hiphop/Pop/House/Techno on beats 2 & 4. Ghost notes <40% velocity, off main beats only, only on variation/fill bars.
+  - **Hat rules**: locked base resolution per genre (Trap/Hiphop/Pop = 1/8, Techno = 1/16, House = offbeat). Hat rolls capped at 1-2/bar, max 1 beat length, no overlap, fill bars only.
+  - Pre-existing iter6 drum tests updated; 6 new stability-spec tests added (kicks-on-grid, min-spacing, max-per-bar, snare-only-beat-3, bars-1-2-stable). 21/21 iter6_drums pass.
+- **Wiki page** at `/wiki` (`Wiki.jsx`) — comprehensive in-app documentation:
+  - 12 sections: Welcome, Quick Start, Controls Reference, Genres, Drum Stability System, Layers, AI Engine, Music Theory Primer, Groove & Humanize, Key & Mood, Export Workflow, Tips & FAQ.
+  - Sticky sidebar nav with active-section scroll-spy.
+  - Tables for genre BPM ranges, complexity → variation %, key/mood mapping.
+  - "Back to Studio" link in header; "Wiki" button added to Transport bar (`data-testid='wiki-open-button'`).
+  - React Router added to `App.js` with `/` and `/wiki` routes.
+- **ControlPanel refactor finalised** — wired `control/Primitives.jsx`, `control/GenreSection.jsx`, `control/TempoSection.jsx`, `control/GrooveSection.jsx` into `ControlPanel.jsx`. Fixed broken `../lib/utils` import path in `Primitives.jsx`. `TacticalButton` reused for mood/bars/complexity grids.
+
 ## Implemented (Feb 03, 2026 — v1.5)
 ### Iteration 6 features — Drum overhaul
 - **Probabilistic drum generator** — replaced fixed `DRUM_PATTERNS` with `GENRE_DRUM_RULES` that samples from kick pools, snare ghost pools, perc pools and hat-density options each call. Every generation produces a slightly different pattern that still respects genre rules.
