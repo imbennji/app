@@ -1,4 +1,4 @@
-"""Iteration 3 backend tests: rap genre, accurate drums (incl. 808 sub-bass), remix endpoint."""
+"""Iteration 3 backend tests: hiphop genre, accurate drums (incl. 808 sub-bass), remix endpoint."""
 import os
 import io
 import pytest
@@ -33,25 +33,25 @@ class TestRapInOptions:
         r = client.get(f"{BASE_URL}/api/options", timeout=15)
         assert r.status_code == 200
         genres = {g["id"]: g for g in r.json()["genres"]}
-        assert "rap" in genres
-        rap = genres["rap"]
-        assert rap["bpm_range"] == [70, 100]
-        assert rap["default_bpm"] == 88
-        assert rap.get("uses_808") is True
+        assert "hiphop" in genres
+        hiphop = genres["hiphop"]
+        assert hiphop["bpm_range"] == [70, 100]
+        assert hiphop["default_bpm"] == 88
+        assert hiphop.get("uses_808") is True
 
 
 # ---------- Rap generate ----------
 class TestRapGenerate:
     def test_rap_generates_valid_pattern(self, client):
-        p = _gen(client, genre="rap")
-        assert p["genre"] == "rap"
+        p = _gen(client, genre="hiphop")
+        assert p["genre"] == "hiphop"
         assert 70 <= p["bpm"] <= 100
 
     def test_rap_drums_have_kick_clap_hat_rolls_openhat_perc_808(self, client):
-        p = _gen(client, genre="rap", drums_enabled=True)
+        p = _gen(client, genre="hiphop", drums_enabled=True)
         drums = p["layers"]["drums"]
         roles = {n.get("drum_role") for n in drums}
-        for role in ("kick", "clap", "hat", "open_hat", "perc", "808"):
+        for role in ("kick", "snare", "hat", "open_hat", "perc", "808"):
             assert role in roles, f"missing drum_role={role} (have {roles})"
         # Hat rolls -> at least one hat note has fractional start (e.g. .5)
         assert any(n.get("drum_role") == "hat" and (n["start"] % 1) != 0 for n in drums), \
@@ -106,7 +106,7 @@ class TestRapGenerate:
 
 # ---------- MIDI export 808 routing ----------
 class TestMidi808Routing:
-    @pytest.mark.parametrize("genre,key", [("trap", "G minor"), ("rap", "G minor")])
+    @pytest.mark.parametrize("genre,key", [("trap", "G minor"), ("hiphop", "G minor")])
     def test_combined_midi_has_drums_ch9_and_808_ch5_synthbass(self, client, genre, key):
         p = _gen(client, genre=genre, key_name=key, drums_enabled=True)
         r = client.get(f"{BASE_URL}/api/midi/{p['id']}", timeout=20)

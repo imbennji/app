@@ -8,13 +8,27 @@ TICKS_PER_BEAT = 480
 TICKS_PER_16TH = TICKS_PER_BEAT // 4  # 120
 
 LAYER_PROGRAMS = {
-    "chords": 4,           # Electric Piano 1
+    "chords": 4,           # Electric Piano 1 (default - overridden by pattern.instrument)
     "main_melody": 80,     # Lead 1 (square)
     "counter_melody": 11,  # Vibraphone
     "pad": 89,             # Pad 2 (warm)
     "texture": 98,         # FX 3 (crystal)
     "drums": 0,            # ignored on channel 9
 }
+
+
+def _program_for_layer(pattern, layer_name: str) -> int:
+    """Resolve GM program for a layer. The selected `instrument` overrides the
+    chords + main_melody defaults so the exported MIDI matches the user's choice."""
+    inst = (pattern or {}).get("instrument_data") or {}
+    inst_gm = inst.get("gm")
+    if inst_gm is not None:
+        if layer_name == "chords":
+            return inst_gm
+        if layer_name == "main_melody":
+            # If instrument is a "lead" type, use it on melody too; otherwise default
+            return inst_gm if inst.get("tone_preset") in {"synth_lead", "synth_pluck", "bell", "guitar_clean", "guitar_acoustic"} else LAYER_PROGRAMS["main_melody"]
+    return LAYER_PROGRAMS.get(layer_name, 0)
 
 LAYER_CHANNELS = {
     "chords": 0,
@@ -44,13 +58,13 @@ def _add_meta(track, bpm: int, name: str):
     track.append(MetaMessage("track_name", name=name, time=0))
 
 
-def _layer_to_track(layer_name: str, notes, include_program: bool = True):
+def _layer_to_track(layer_name: str, notes, include_program: bool = True, pattern=None):
     """Render a layer's notes into a fresh MidiTrack."""
     track = MidiTrack()
     ch = LAYER_CHANNELS.get(layer_name, 0)
     track.append(MetaMessage("track_name", name=layer_name, time=0))
     if include_program and ch != 9:
-        program = LAYER_PROGRAMS.get(layer_name, 0)
+        program = _program_for_layer(pattern, layer_name)
         track.append(Message("program_change", channel=ch, program=program, time=0))
 
     events = _events_from_notes(notes)
@@ -81,7 +95,7 @@ def build_midi(pattern):
             drum_notes = [n for n in notes if n.get("drum_role") != "808"]
             sub_notes = [n for n in notes if n.get("drum_role") == "808"]
             if drum_notes:
-                mid.tracks.append(_layer_to_track("drums", drum_notes))
+                mid.tracks.append(_layer_to_track("drums", drum_notes, pattern=pattern))
             if sub_notes:
                 bass_track = MidiTrack()
                 bass_track.append(MetaMessage("track_name", name="bass_808", time=0))
@@ -97,7 +111,7 @@ def build_midi(pattern):
                     last_tick = tick
                 mid.tracks.append(bass_track)
         else:
-            mid.tracks.append(_layer_to_track(layer_name, notes))
+            mid.tracks.append(_layer_to_track(layer_name, notes, pattern=pattern))
 
     buf = BytesIO()
     mid.save(file=buf)
@@ -112,12 +126,11 @@ def build_layer_midi(pattern, layer_name: str):
     mid.tracks.append(tempo_track)
     _add_meta(tempo_track, pattern["bpm"], f"{layer_name} - {pattern['key']}")
     if notes:
-        # On a single-layer file, use channel 0 (or 9 for drums) and add program change
         track = MidiTrack()
         ch = 9 if layer_name == "drums" else 0
         track.append(MetaMessage("track_name", name=layer_name, time=0))
         if ch != 9:
-            program = LAYER_PROGRAMS.get(layer_name, 0)
+            program = _program_for_layer(pattern, layer_name)
             track.append(Message("program_change", channel=ch, program=program, time=0))
 
         events = _events_from_notes(notes)

@@ -120,6 +120,33 @@ export default function ControlPanel({
         </div>
       </Section>
 
+      {/* Instrument */}
+      <Section title="Instrument" testid="section-instrument">
+        <FieldLabel>Type</FieldLabel>
+        <Select value={params.instrument || ""} onValueChange={(v) => update("instrument", v)}>
+          <SelectTrigger data-testid="instrument-select" className="bg-zinc-900 border-zinc-800 font-mono-tech rounded-tactical">
+            <SelectValue placeholder="Select instrument" />
+          </SelectTrigger>
+          <SelectContent>
+            {(genreObj.instruments || []).map((id) => {
+              const ins = options.instruments.find((x) => x.id === id);
+              if (!ins) return null;
+              return (
+                <SelectItem key={id} value={id} data-testid={`instrument-${id}`} className="font-mono-tech">
+                  <div>
+                    <div className="font-bold">{ins.label}</div>
+                    <div className="text-[10px] text-zinc-500">{id.replace(/_/g, " ")}</div>
+                  </div>
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+        <div className="text-[10px] text-zinc-600 italic font-mono-tech">
+          Genre-matched instruments only · drives chord sound + MIDI program
+        </div>
+      </Section>
+
       {/* Pattern */}
       <Section title="Pattern" testid="section-pattern">
         <FieldLabel>Bars</FieldLabel>

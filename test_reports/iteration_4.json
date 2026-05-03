@@ -1,0 +1,35 @@
+{
+  "summary": "Iter 4 full backend+frontend test pass. Created /app/backend/tests/test_iter4_features.py (22 tests) covering rap->hiphop rename, instrument selector with genre filtering, GM program_change overrides in MIDI export (chords + lead-style main_melody), sound_design.chords.type override, hiphop drums having 'snare' not 'clap'. Updated /app/backend/tests/test_iter3_features.py to replace 'rap' refs (one assertion was using an undefined 'rap' var after sed - fixed manually). All 72 backend tests pass (test_midi_api 21 + test_iter2 12 + test_iter3 17 + test_iter4 22). Frontend Playwright verified: data-testid='genre-rap' absent, 'genre-hiphop' present, section-instrument/instrument-select exist, hiphop dropdown shows exactly [rhodes,piano,electric_piano,guitar_acoustic,synth_keys,bell] and hides [guitar_clean,synth_pluck,synth_lead]; techno dropdown shows only its 5 allowed instruments; genre change auto-resets instrument (hiphop->Rhodes, trap->Bell) and BPM (hiphop->88); selecting bell on hiphop+Generate produces pattern whose sound_design.chords.type='bell' is visible in UI.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ControlPanel Instrument section", "issues": ["Instrument SelectTrigger label gets truncated to 'Bel...' / 'Rho...' due to narrow 320px sidebar + label+subtext stacked in one SelectValue. Not a blocker but visually awkward; consider showing just the label (not id under it) in the trigger, or widening the trigger."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter4_features.py",
+    "/app/backend/tests/test_iter3_features.py",
+    "/app/test_reports/pytest/iter4_results.xml",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional polish) Shorten instrument SelectTrigger display so the label is not truncated in the 320px sidebar."
+  ],
+  "critical_code_review_comments": [
+    "midi_builder.LAYER_PROGRAMS['chords']=4 comment says 'default - overridden by pattern.instrument' - correct and working.",
+    "server.py correctly falls back to genre default when client passes an instrument not in genre's allowed list (validated by test_hiphop_with_disallowed_instrument_falls_back).",
+    "audio.js buildDrumKit falls back silently on missing samples (try/except noop inside triggerByNote). This is OK for UX but will hide CDN fetch failures - consider logging once.",
+    "Studio.jsx useEffect on [params.genre, options] uses prevGenreRef to detect true genre change: works correctly - tested genre cycling hiphop->trap->techno->hiphop all updates defaults."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter4_features.py (created)",
+    "/app/backend/tests/test_iter3_features.py (rap->hiphop refs + snare instead of clap assertion + fixed test_rap_present undefined var)"
+  ],
+  "success_rate": {"backend": "100% (72/72)", "frontend": "100% (all checks passed)"},
+  "seed_data_creation": "None - tests create their own hiphop/trap/pop/house/techno patterns via /api/generate.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iter4 adds 22 tests. Total suite = 72 tests. Run with: REACT_APP_BACKEND_URL=<public_url> pytest backend/tests/ . MIDI program verification uses mido.MidiFile parsing of base64 midi. Note: main_melody program override only applies to 'lead-style' tone_presets (synth_lead/synth_pluck/bell/guitar_clean/guitar_acoustic); piano/rhodes/electric_piano/synth_keys keep main_melody=80."
+}

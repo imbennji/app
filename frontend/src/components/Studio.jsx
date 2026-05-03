@@ -24,6 +24,7 @@ const DEFAULT_PARAMS = {
   creativity_mode: "balanced",
   extended_harmony: false,
   drums_enabled: true,
+  instrument: null,
 };
 
 function getQueryId() {
@@ -65,11 +66,26 @@ export default function Studio() {
     return () => stopPlayback();
   }, []);
 
+  const prevGenreRef = useRef(null);
+
   useEffect(() => {
     if (!options) return;
     const g = options.genres.find((x) => x.id === params.genre);
-    if (g && (params.bpm < g.bpm_range[0] || params.bpm > g.bpm_range[1])) {
-      setParams((p) => ({ ...p, bpm: g.default_bpm }));
+    if (!g) return;
+    const updates = {};
+    if (params.bpm < g.bpm_range[0] || params.bpm > g.bpm_range[1]) {
+      updates.bpm = g.default_bpm;
+    }
+    const allowed = g.instruments || [];
+    // Reset instrument to genre default whenever the genre actually changes,
+    // OR if current instrument is not allowed for this genre.
+    const genreChanged = prevGenreRef.current !== null && prevGenreRef.current !== params.genre;
+    if (genreChanged || !params.instrument || !allowed.includes(params.instrument)) {
+      updates.instrument = allowed[0] || null;
+    }
+    prevGenreRef.current = params.genre;
+    if (Object.keys(updates).length) {
+      setParams((p) => ({ ...p, ...updates }));
     }
   }, [params.genre, options]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -67,7 +67,7 @@ KEYS = [
 # The bar index modulo len(variations) selects the rhythm pattern, giving subtle
 # per-chord variation across the loop.
 GENRES = {
-    "rap": {
+    "hiphop": {
         "bpm_range": [70, 100],
         "default_bpm": 88,
         "description": "raw, head-nodding, vocal-driven",
@@ -151,9 +151,9 @@ GENRES = {
 # 49 crash, 56 cowbell. Each entry is list of (step, velocity) at 1/16 grid;
 # fractional steps create hi-hat rolls (e.g. 7.5 = mid-step 1/32).
 DRUM_PATTERNS = {
-    "rap": {
+    "hiphop": {
         "kick":     [(0, 115), (7, 95), (10, 105)],
-        "clap":     [(4, 105), (12, 105)],
+        "snare":    [(4, 105), (12, 105)],
         "hat":      [(0, 75), (2, 60), (4, 75), (6, 60), (7, 55), (7.5, 50),
                      (8, 75), (10, 60), (11, 55), (11.5, 50), (12, 75),
                      (14, 60), (15, 55), (15.5, 50)],
@@ -208,8 +208,32 @@ DRUM_KEYS = {
 # Genre-specific 808 sub-bass rhythm patterns (positions in 16ths within a bar).
 # Each tuple: (step, sustain_in_16ths). Pitch is set elsewhere from chord root.
 EIGHT_OH_EIGHT_PATTERNS = {
-    "rap":   [(0, 16)],              # one long 808 per chord
-    "trap":  [(0, 10), (10, 6)],     # punchy slide-style
+    "hiphop": [(0, 16)],              # one long 808 per chord
+    "trap":   [(0, 10), (10, 6)],     # punchy slide-style
+}
+
+# Instrument options for the chords / main melody layer.
+# Each instrument has a GM program (used in MIDI export) and a tone_preset id
+# (used by frontend audio engine to choose synth/sampler).
+INSTRUMENTS = {
+    "piano":            {"label": "Acoustic Piano",   "gm": 0,  "tone_preset": "piano"},
+    "electric_piano":   {"label": "Electric Piano",   "gm": 4,  "tone_preset": "electric_piano"},
+    "rhodes":           {"label": "Rhodes",           "gm": 4,  "tone_preset": "rhodes"},
+    "guitar_acoustic":  {"label": "Acoustic Guitar",  "gm": 25, "tone_preset": "guitar_acoustic"},
+    "guitar_clean":     {"label": "Clean Guitar",     "gm": 27, "tone_preset": "guitar_clean"},
+    "synth_pluck":      {"label": "Synth Pluck",      "gm": 80, "tone_preset": "synth_pluck"},
+    "synth_lead":       {"label": "Synth Lead",       "gm": 81, "tone_preset": "synth_lead"},
+    "synth_keys":       {"label": "Synth Keys",       "gm": 88, "tone_preset": "synth_keys"},
+    "bell":             {"label": "Bell",             "gm": 14, "tone_preset": "bell"},
+}
+
+# Recommended instruments per genre (in display order). First entry is the default.
+GENRE_INSTRUMENTS = {
+    "hiphop": ["rhodes", "piano", "electric_piano", "guitar_acoustic", "synth_keys", "bell"],
+    "trap":   ["bell", "synth_pluck", "rhodes", "synth_keys", "piano"],
+    "pop":    ["piano", "electric_piano", "guitar_clean", "synth_pluck", "synth_lead"],
+    "house":  ["rhodes", "synth_pluck", "synth_lead", "piano", "electric_piano"],
+    "techno": ["synth_pluck", "synth_lead", "synth_keys", "bell", "rhodes"],
 }
 
 # Mood -> chord progression (Roman numerals, 4 chords)

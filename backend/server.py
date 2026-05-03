@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from data import (
     KEYS, GENRES, MOODS, COMPLEXITIES, CREATIVITY_MODES, SOUND_DEFAULTS,
-    NOTE_TO_SEMITONE, SCALE_INTERVALS,
+    NOTE_TO_SEMITONE, SCALE_INTERVALS, INSTRUMENTS, GENRE_INSTRUMENTS,
 )
 from music_engine import (
     root_to_midi, chord_from_roman, smooth_progression,
@@ -54,8 +54,9 @@ class GenerateRequest(BaseModel):
     creativity_mode: str = "balanced"
     layers_enabled: Optional[List[str]] = None
     key_strategy: str = "specific"
-    extended_harmony: bool = False     # 7th chords instead of triads
-    drums_enabled: bool = True          # add drum layer matching genre groove
+    extended_harmony: bool = False
+    drums_enabled: bool = True
+    instrument: Optional[str] = None    # one of INSTRUMENTS keys; None = genre default
 
 
 @api_router.get("/")
@@ -66,12 +67,14 @@ async def root():
 @api_router.get("/options")
 async def options():
     return {
-        "genres": [{"id": k, **v} for k, v in GENRES.items()],
+        "genres": [{"id": k, **v, "instruments": GENRE_INSTRUMENTS.get(k, [])} for k, v in GENRES.items()],
         "keys": KEYS,
         "moods": MOODS,
         "complexities": COMPLEXITIES,
         "creativity_modes": CREATIVITY_MODES,
         "bar_options": [4, 8],
+        "instruments": [{"id": k, **v} for k, v in INSTRUMENTS.items()],
+        "genre_instruments": GENRE_INSTRUMENTS,
     }
 
 
@@ -92,6 +95,14 @@ async def generate(req: GenerateRequest):
         raise HTTPException(400, "invalid complexity")
     if req.creativity_mode not in CREATIVITY_MODES:
         raise HTTPException(400, "invalid creativity_mode")
+
+    # Resolve instrument: validate against genre's allowed list (fallback to genre default)
+    allowed_instruments = GENRE_INSTRUMENTS.get(req.genre, list(INSTRUMENTS.keys()))
+    if req.instrument and req.instrument in allowed_instruments:
+        instrument_id = req.instrument
+    else:
+        instrument_id = allowed_instruments[0]
+    instrument_data = INSTRUMENTS[instrument_id]
 
     if req.key_strategy == "random":
         key = random_key()
@@ -161,6 +172,12 @@ async def generate(req: GenerateRequest):
     if not sd:
         sd = {k: dict(v) for k, v in SOUND_DEFAULTS.items()}
 
+    # Override the chords sound-design "type" with the user-selected instrument
+    sd["chords"] = {
+        **sd.get("chords", {}),
+        "type": instrument_data["label"].lower(),
+    }
+
     layers = {
         "chords": chord_notes if "chords" in enabled else [],
         "main_melody": main_notes if "main_melody" in enabled else [],
@@ -192,6 +209,8 @@ async def generate(req: GenerateRequest):
         "creativity_mode": req.creativity_mode,
         "extended_harmony": req.extended_harmony,
         "drums_enabled": req.drums_enabled,
+        "instrument": instrument_id,
+        "instrument_data": instrument_data,
         "progression_roman": roman_prog,
         "chords": [
             {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}

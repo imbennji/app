@@ -3,11 +3,21 @@ import * as Tone from "tone";
 let synths = null;
 let scheduledIds = [];
 let masterFx = null;
+let drumKit = null;
+
+const DRUM_KIT_BASE = "https://tonejs.github.io/audio/drum-samples/";
+// Mapping genre -> drum sample kit on tonejs.github.io
+const GENRE_KIT = {
+  hiphop: "acoustic-kit",
+  trap:   "Kit8",
+  pop:    "acoustic-kit",
+  house:  "breakbeat13",
+  techno: "CR78",
+};
 
 function buildMasterFx() {
-  // Master bus: subtle bus compression + master limiter
-  const reverb = new Tone.Reverb({ decay: 2.2, wet: 0.18 }).toDestination();
-  const compressor = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.01, release: 0.1 }).connect(reverb);
+  const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.16 }).toDestination();
+  const compressor = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.01, release: 0.12 }).connect(reverb);
   const limiter = new Tone.Limiter(-0.5).connect(compressor);
   return { input: limiter, reverb, compressor, limiter };
 }
@@ -18,34 +28,110 @@ function disposeFx() {
   masterFx = null;
 }
 
-// Genre-aware synth presets producing more idiomatic sounds matching sound design.
-function buildLayerSynth(layer, genre) {
+// Build a chord/melody synth from instrument tone_preset.
+function buildInstrument(preset) {
   const dest = masterFx.input;
-  switch (layer) {
-    case "chords": {
-      // Warm electric-piano feel: FMSynth + chorus
-      const chorus = new Tone.Chorus({ frequency: 0.6, delayTime: 4, depth: 0.4, wet: 0.25 }).start().connect(dest);
+  switch (preset) {
+    case "piano": {
+      // Real-sample acoustic piano (Casio)
+      const reverb = new Tone.Reverb({ decay: 1.4, wet: 0.18 }).connect(dest);
+      const sampler = new Tone.Sampler({
+        urls: { A1: "A1.mp3", A2: "A2.mp3", C2: "C2.mp3", D2: "D2.mp3", E2: "E2.mp3", F2: "F2.mp3", G2: "G2.mp3" },
+        baseUrl: "https://tonejs.github.io/audio/casio/",
+      }).connect(reverb);
+      sampler.volume.value = -6;
+      sampler._fx = [reverb];
+      return sampler;
+    }
+    case "electric_piano":
+    case "rhodes": {
+      const chorus = new Tone.Chorus({ frequency: 0.7, delayTime: 4, depth: 0.45, wet: 0.3 }).start().connect(dest);
       const synth = new Tone.PolySynth(Tone.FMSynth, {
         harmonicity: 2.0,
-        modulationIndex: 4,
+        modulationIndex: 6,
         oscillator: { type: "sine" },
         modulation: { type: "triangle" },
-        envelope: { attack: 0.01, decay: 0.6, sustain: 0.3, release: 0.9 },
-        modulationEnvelope: { attack: 0.02, decay: 0.4, sustain: 0.2, release: 0.5 },
+        envelope: { attack: 0.005, decay: 0.7, sustain: 0.25, release: 1.2 },
+        modulationEnvelope: { attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.6 },
       }).connect(chorus);
-      synth.volume.value = -10;
+      synth.volume.value = -8;
       synth._fx = [chorus];
       return synth;
     }
-    case "main_melody": {
-      // Bell pluck lead: AMSynth + ping-pong delay
-      const delay = new Tone.PingPongDelay({ delayTime: "8n", feedback: 0.18, wet: 0.22 }).connect(dest);
-      const filter = new Tone.Filter({ type: "lowpass", frequency: 6000 }).connect(delay);
+    case "guitar_acoustic":
+    case "guitar_clean": {
+      const reverb = new Tone.Reverb({ decay: 2.2, wet: 0.22 }).connect(dest);
+      const synth = new Tone.PolySynth(Tone.PluckSynth, {
+        attackNoise: 1,
+        dampening: 4000,
+        resonance: 0.85,
+      }).connect(reverb);
+      synth.volume.value = -4;
+      synth._fx = [reverb];
+      return synth;
+    }
+    case "synth_pluck": {
+      const delay = new Tone.PingPongDelay({ delayTime: "8n", feedback: 0.18, wet: 0.18 }).connect(dest);
+      const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "fattriangle", count: 2, spread: 12 },
+        envelope: { attack: 0.002, decay: 0.18, sustain: 0.05, release: 0.4 },
+      }).connect(delay);
+      synth.volume.value = -8;
+      synth._fx = [delay];
+      return synth;
+    }
+    case "synth_lead": {
+      const delay = new Tone.PingPongDelay({ delayTime: "16n", feedback: 0.22, wet: 0.25 }).connect(dest);
+      const filter = new Tone.Filter({ type: "lowpass", frequency: 5000 }).connect(delay);
+      const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "fatsawtooth", count: 3, spread: 20 },
+        envelope: { attack: 0.005, decay: 0.2, sustain: 0.6, release: 0.5 },
+      }).connect(filter);
+      synth.volume.value = -10;
+      synth._fx = [filter, delay];
+      return synth;
+    }
+    case "synth_keys": {
+      const reverb = new Tone.Reverb({ decay: 3.5, wet: 0.3 }).connect(dest);
+      const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "fatsine", count: 3, spread: 16 },
+        envelope: { attack: 0.05, decay: 0.4, sustain: 0.6, release: 1.4 },
+      }).connect(reverb);
+      synth.volume.value = -10;
+      synth._fx = [reverb];
+      return synth;
+    }
+    case "bell": {
+      const delay = new Tone.PingPongDelay({ delayTime: "8n", feedback: 0.2, wet: 0.25 }).connect(dest);
       const synth = new Tone.PolySynth(Tone.AMSynth, {
-        harmonicity: 3.0,
+        harmonicity: 3.5,
         oscillator: { type: "triangle" },
         modulation: { type: "square" },
-        envelope: { attack: 0.005, decay: 0.25, sustain: 0.2, release: 0.55 },
+        envelope: { attack: 0.005, decay: 0.4, sustain: 0.0, release: 0.6 },
+        modulationEnvelope: { attack: 0.01, decay: 0.2, sustain: 0.0, release: 0.3 },
+      }).connect(delay);
+      synth.volume.value = -8;
+      synth._fx = [delay];
+      return synth;
+    }
+    default:
+      return new Tone.PolySynth(Tone.Synth).connect(dest);
+  }
+}
+
+// Genre-aware default synths for layers OTHER than the user-selected chord/melody instrument.
+function buildLayerSynth(layer, genre) {
+  const dest = masterFx.input;
+  switch (layer) {
+    case "main_melody": {
+      // Genre-tuned melody lead
+      const delay = new Tone.PingPongDelay({ delayTime: "8n", feedback: 0.18, wet: 0.22 }).connect(dest);
+      const filter = new Tone.Filter({ type: "lowpass", frequency: 6500 }).connect(delay);
+      const synth = new Tone.PolySynth(Tone.AMSynth, {
+        harmonicity: genre === "trap" || genre === "hiphop" ? 4 : 3,
+        oscillator: { type: "triangle" },
+        modulation: { type: "square" },
+        envelope: { attack: 0.004, decay: 0.22, sustain: 0.18, release: 0.5 },
         modulationEnvelope: { attack: 0.005, decay: 0.15, sustain: 0.1, release: 0.3 },
       }).connect(filter);
       synth.volume.value = -7;
@@ -53,8 +139,7 @@ function buildLayerSynth(layer, genre) {
       return synth;
     }
     case "counter_melody": {
-      // Soft mallet / vibraphone-ish
-      const reverb = new Tone.Reverb({ decay: 1.4, wet: 0.18 }).connect(dest);
+      const reverb = new Tone.Reverb({ decay: 1.2, wet: 0.2 }).connect(dest);
       const synth = new Tone.PolySynth(Tone.Synth, {
         oscillator: { type: "sine" },
         envelope: { attack: 0.002, decay: 0.4, sustain: 0.0, release: 0.6 },
@@ -64,23 +149,20 @@ function buildLayerSynth(layer, genre) {
       return synth;
     }
     case "pad": {
-      // Lush analog pad: detuned saws + slow attack + LP filter + reverb
-      const reverb = new Tone.Reverb({ decay: 4.5, wet: 0.45 }).connect(dest);
-      const filter = new Tone.Filter({ type: "lowpass", frequency: 1800, Q: 1 }).connect(reverb);
+      const reverb = new Tone.Reverb({ decay: 5, wet: 0.5 }).connect(dest);
+      const filter = new Tone.Filter({ type: "lowpass", frequency: 1600, Q: 1 }).connect(reverb);
       const synth = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: "fatsawtooth", count: 3, spread: 22 },
-        envelope: { attack: 0.7, decay: 0.4, sustain: 0.8, release: 1.8 },
+        oscillator: { type: "fatsawtooth", count: 3, spread: 24 },
+        envelope: { attack: 0.8, decay: 0.4, sustain: 0.85, release: 2.0 },
       }).connect(filter);
-      synth.volume.value = -18;
+      synth.volume.value = -20;
       synth._fx = [filter, reverb];
       return synth;
     }
     case "texture": {
-      // Shimmer arp: bright bell with delay
       const delay = new Tone.FeedbackDelay({ delayTime: "16n", feedback: 0.32, wet: 0.35 }).connect(dest);
       const synth = new Tone.PolySynth(Tone.FMSynth, {
-        harmonicity: 7,
-        modulationIndex: 12,
+        harmonicity: 7, modulationIndex: 12,
         oscillator: { type: "sine" },
         envelope: { attack: 0.001, decay: 0.12, sustain: 0.0, release: 0.15 },
         modulationEnvelope: { attack: 0.001, decay: 0.08, sustain: 0.0, release: 0.1 },
@@ -94,88 +176,35 @@ function buildLayerSynth(layer, genre) {
   }
 }
 
-// Build a more realistic drum kit
-function buildDrumKit() {
+// Real-sample drum kit + synthesized 808 sub-bass + clap synth (samples have no clap)
+function buildDrumKit(genre) {
   const dest = masterFx.input;
+  const kit = GENRE_KIT[genre] || "acoustic-kit";
+  const baseUrl = `${DRUM_KIT_BASE}${kit}/`;
 
-  // Kick: punchy membrane
-  const kickComp = new Tone.Compressor({ threshold: -10, ratio: 4 }).connect(dest);
-  const kick = new Tone.MembraneSynth({
-    pitchDecay: 0.04,
-    octaves: 4,
-    oscillator: { type: "sine" },
-    envelope: { attack: 0.001, decay: 0.35, sustain: 0.0, release: 0.25 },
-  }).connect(kickComp);
-  kick.volume.value = -2;
-
-  // 808: deep sub bass — long sustain, sine wave, pitched per chord
-  const sub808 = new Tone.MonoSynth({
-    oscillator: { type: "sine" },
-    envelope: { attack: 0.002, decay: 0.6, sustain: 0.85, release: 0.8 },
-    filter: { Q: 1, type: "lowpass", rolloff: -24 },
-    filterEnvelope: { attack: 0.001, decay: 0.4, sustain: 0.7, release: 0.4, baseFrequency: 80, octaves: 1.5 },
+  // Players for kick/snare/closed-hat/open-hat (we re-pitch hihat for openhat fall-back)
+  const players = new Tone.Players({
+    urls: { kick: "kick.mp3", snare: "snare.mp3", hihat: "hihat.mp3", tom1: "tom1.mp3", tom2: "tom2.mp3" },
+    baseUrl,
   }).connect(dest);
-  sub808.volume.value = -4;
 
-  // Snare: noise + tonal body
-  const snareNoise = new Tone.NoiseSynth({
-    noise: { type: "white" },
-    envelope: { attack: 0.001, decay: 0.18, sustain: 0.0, release: 0.04 },
-  }).connect(dest);
-  snareNoise.volume.value = -6;
-  const snareBody = new Tone.MembraneSynth({
-    pitchDecay: 0.02, octaves: 2,
-    envelope: { attack: 0.001, decay: 0.08, sustain: 0.0, release: 0.05 },
-  }).connect(dest);
-  snareBody.volume.value = -12;
-
-  // Clap: pink noise short
+  // Synthesized clap (since sample kits lack one)
   const clap = new Tone.NoiseSynth({
     noise: { type: "pink" },
-    envelope: { attack: 0.002, decay: 0.16, sustain: 0.0, release: 0.05 },
+    envelope: { attack: 0.002, decay: 0.18, sustain: 0.0, release: 0.05 },
   }).connect(dest);
   clap.volume.value = -8;
 
-  // Closed hat: very short metal
-  const hatClosed = new Tone.MetalSynth({
-    envelope: { attack: 0.001, decay: 0.04, release: 0.005 },
-    harmonicity: 5.1,
-    modulationIndex: 32,
-    resonance: 6000,
-    octaves: 1.5,
+  // 808 sub-bass: pitched MonoSynth
+  const sub808 = new Tone.MonoSynth({
+    oscillator: { type: "sine" },
+    envelope: { attack: 0.002, decay: 0.7, sustain: 0.85, release: 0.9 },
+    filter: { Q: 1, type: "lowpass", rolloff: -24 },
+    filterEnvelope: { attack: 0.001, decay: 0.4, sustain: 0.7, release: 0.4, baseFrequency: 90, octaves: 1.6 },
   }).connect(dest);
-  hatClosed.volume.value = -25;
+  sub808.volume.value = -3;
 
-  // Open hat: longer metal
-  const hatOpen = new Tone.MetalSynth({
-    envelope: { attack: 0.001, decay: 0.4, release: 0.18 },
-    harmonicity: 5.1,
-    modulationIndex: 32,
-    resonance: 5000,
-    octaves: 1.5,
-  }).connect(dest);
-  hatOpen.volume.value = -28;
-
-  // Perc / cowbell-ish for accents
-  const perc = new Tone.MetalSynth({
-    envelope: { attack: 0.001, decay: 0.06, release: 0.02 },
-    harmonicity: 3.1,
-    modulationIndex: 16,
-    resonance: 1200,
-    octaves: 0.8,
-  }).connect(dest);
-  perc.volume.value = -22;
-
-  // Rim
-  const rim = new Tone.MetalSynth({
-    envelope: { attack: 0.001, decay: 0.05, release: 0.01 },
-    harmonicity: 8.0,
-    modulationIndex: 24,
-    resonance: 2400,
-    octaves: 1.2,
-  }).connect(dest);
-  rim.volume.value = -24;
-
+  // Perc fallback (use tom1)
   return {
     triggerByNote(note, time) {
       const role = note.drum_role;
@@ -183,32 +212,38 @@ function buildDrumKit() {
       const midiPitch = note.midi;
       try {
         if (role === "808") {
-          // Pitched sub-bass — play actual midi pitch
           const pitch = Tone.Frequency(midiPitch, "midi").toNote();
           sub808.triggerAttackRelease(pitch, Math.max(0.1, note.duration * (60 / Tone.Transport.bpm.value / 4) * 0.95), time, v);
-        } else if (role === "kick" || midiPitch === 36) {
-          kick.triggerAttackRelease("C2", "8n", time, v);
+          return;
+        }
+        if (role === "kick" || midiPitch === 36) {
+          const p = players.player("kick"); p.volume.value = -2; p.start(time);
         } else if (role === "snare" || midiPitch === 38) {
-          snareNoise.triggerAttackRelease("16n", time, v);
-          snareBody.triggerAttackRelease("D2", "32n", time, v * 0.6);
+          const p = players.player("snare"); p.volume.value = -3 + (v - 0.7) * 6; p.start(time);
         } else if (role === "clap" || midiPitch === 39) {
           clap.triggerAttackRelease("16n", time, v);
-        } else if (role === "rim" || midiPitch === 37) {
-          rim.triggerAttackRelease("32n", time, v * 0.8);
         } else if (role === "open_hat" || midiPitch === 46) {
-          hatOpen.triggerAttackRelease("8n", time, v * 0.7);
+          // open hat: play hihat with longer slice via duration via stop
+          const p = players.player("hihat");
+          p.volume.value = -8;
+          p.start(time);
+          // No native stop scheduling here — hihat sample is short anyway
         } else if (role === "perc" || midiPitch === 56) {
-          perc.triggerAttackRelease("16n", time, v * 0.7);
+          const p = players.player("tom1"); p.volume.value = -10; p.start(time);
+        } else if (role === "rim" || midiPitch === 37) {
+          const p = players.player("tom2"); p.volume.value = -12; p.start(time);
         } else {
-          // default closed hat
-          hatClosed.triggerAttackRelease("32n", time, v * 0.8);
+          // closed hat default
+          const p = players.player("hihat"); p.volume.value = -14; p.start(time);
         }
-      } catch (e) { /* noop */ }
+      } catch (e) { /* noop - sample maybe still loading; silent fail */ }
+    },
+    async load() {
+      // Tone.Players resolves when buffers are loaded
+      await Tone.loaded();
     },
     dispose() {
-      [kick, kickComp, sub808, snareNoise, snareBody, clap, hatClosed, hatOpen, perc, rim].forEach((s) => {
-        try { s.dispose(); } catch (e) { /* noop */ }
-      });
+      [players, clap, sub808].forEach((s) => { try { s.dispose(); } catch (e) { /* noop */ } });
     },
   };
 }
@@ -241,11 +276,20 @@ export async function startPlayback(pattern, { onTick, loop = true, enabledLayer
 
   masterFx = buildMasterFx();
 
+  const tonePreset = pattern.instrument_data?.tone_preset || "rhodes";
+
   synths = {};
-  for (const layer of ["chords", "main_melody", "counter_melody", "pad", "texture"]) {
+  // Chord layer uses the user-selected instrument
+  synths.chords = buildInstrument(tonePreset);
+  // Other layers use genre-aware defaults
+  for (const layer of ["main_melody", "counter_melody", "pad", "texture"]) {
     synths[layer] = buildLayerSynth(layer, pattern.genre);
   }
-  synths.drums = buildDrumKit();
+  drumKit = buildDrumKit(pattern.genre);
+  synths.drums = drumKit;
+
+  // Wait for all sample buffers (drum kit + piano if used) to load before starting
+  await Tone.loaded();
 
   const sixteenthSec = 60.0 / pattern.bpm / 4.0;
   const totalSteps = pattern.bars * 16;
@@ -291,6 +335,7 @@ export function stopPlayback() {
   scheduledIds = [];
   disposeSynths();
   disposeFx();
+  drumKit = null;
 }
 
 export function isPlaying() {
