@@ -220,7 +220,7 @@ class TestHistoryAndMidi:
         assert r.status_code == 200
         p = r.json()
         assert p["id"] == pid
-        assert "layers" in p and len(p["layers"]) == 5
+        assert "layers" in p and len(p["layers"]) == 6  # +drums in iter2
         assert "midi_base64" in p
 
     def test_history_item_not_found(self, client):

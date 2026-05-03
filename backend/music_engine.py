@@ -3,6 +3,7 @@ import random
 from data import (
     NOTE_TO_SEMITONE, SCALE_INTERVALS, DEGREE_QUALITY, CHORD_INTERVALS,
     ROMAN_TO_DEGREE, KEYS, GENRES, PROGRESSIONS_MAJOR, PROGRESSIONS_MINOR,
+    SEVENTH_FOR, DRUM_PATTERNS, DRUM_KEYS,
 )
 
 
@@ -21,8 +22,8 @@ def get_scale_notes(root_midi: int, scale_type: str, octaves: int = 2):
     return notes
 
 
-def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_offset: int = 0):
-    """Generate a triad from a roman numeral in a given key.
+def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_offset: int = 0, extended: bool = False):
+    """Generate a triad (or 7th chord if extended=True) from a roman numeral.
     Returns dict {name, degree, midi_notes, quality}.
     """
     base = roman.replace("°", "").replace("dim", "")
@@ -35,12 +36,18 @@ def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_off
     if is_dim:
         quality = "dim"
 
-    # Use uppercase roman for major-quality, lowercase for minor (already encoded by caller)
     is_upper = base[0].isupper()
     if is_upper and quality == "min":
         quality = "maj"
     elif not is_upper and quality == "maj":
         quality = "min"
+
+    if extended:
+        # Use 7th chords; V in any key gets dominant-7 for tension
+        if degree == 4 and quality == "maj":
+            quality = "dom7"
+        else:
+            quality = SEVENTH_FOR.get(quality, quality)
 
     triad = [chord_root + i for i in CHORD_INTERVALS[quality]]
     name = _chord_name(chord_root, quality)
@@ -49,7 +56,10 @@ def chord_from_roman(roman: str, key_root_midi: int, scale_type: str, octave_off
 
 def _chord_name(root_midi: int, quality: str) -> str:
     note = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][root_midi % 12]
-    suffix = {"maj": "", "min": "m", "dim": "°"}[quality]
+    suffix = {
+        "maj": "", "min": "m", "dim": "°",
+        "maj7": "maj7", "min7": "m7", "dom7": "7", "m7b5": "m7b5",
+    }[quality]
     return f"{note}{suffix}"
 
 
@@ -98,10 +108,11 @@ def pick_progression(scale_type: str, mood: str):
 
 def build_chord_layer(progression_chords, bars: int, genre: str):
     """Build chord layer notes following genre's chord rhythm pattern.
+    Uses per-bar variation if available for subtle groove movement.
     Returns notes list and list of chord events with bar/position.
     """
     g = GENRES[genre]
-    pattern = g["chord_pattern"]
+    variations = g.get("chord_variations", [g["chord_pattern"]])
     notes = []
     chord_events = []
     chords_per_pattern = len(progression_chords)
@@ -114,15 +125,48 @@ def build_chord_layer(progression_chords, bars: int, genre: str):
             "midi_notes": chord["midi_notes"],
             "bar": bar,
         })
-        for offset, dur in pattern:
+        rhythm = variations[bar % len(variations)]
+        for offset, dur in rhythm:
             for n in chord["midi_notes"]:
                 notes.append({
                     "midi": n,
                     "start": bar * 16 + offset,
                     "duration": dur,
-                    "velocity": 75,
+                    "velocity": 75 + (5 if offset == 0 else 0),
                 })
     return notes, chord_events
+
+
+def build_drum_layer(genre: str, bars: int):
+    """Build a drum pattern using GM percussion keys.
+    Returns flat list of notes with `drum_role` tag for color hinting.
+    """
+    pattern = DRUM_PATTERNS.get(genre, {})
+    notes = []
+    for bar in range(bars):
+        for role, hits in pattern.items():
+            midi = DRUM_KEYS[role]
+            for step, vel in hits:
+                # bar 4 fill: subtly add an extra snare/clap on last 1/16
+                notes.append({
+                    "midi": midi,
+                    "start": bar * 16 + step,
+                    "duration": 1,
+                    "velocity": vel,
+                    "drum_role": role,
+                })
+        # Last-bar fill: extra hat roll on penultimate beat (only for 4 or 8 bar)
+        if bar == bars - 1 and "hat" in pattern:
+            for s in (13, 13.5, 14, 14.5, 15, 15.5):
+                notes.append({
+                    "midi": DRUM_KEYS["hat"],
+                    "start": bar * 16 + s,
+                    "duration": 0.5,
+                    "velocity": 55 + int((s - 13) * 8),
+                    "drum_role": "hat",
+                })
+    notes.sort(key=lambda n: (n["start"], n["midi"]))
+    return notes
 
 
 def build_pad_layer(progression_chords, bars: int):

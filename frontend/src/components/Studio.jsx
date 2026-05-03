@@ -5,9 +5,11 @@ import Transport from "./Transport";
 import ChordDisplay from "./ChordDisplay";
 import SoundDesignPanel from "./SoundDesignPanel";
 import HistorySheet from "./HistorySheet";
-import { fetchOptions, generatePattern, midiDownloadUrl } from "../lib/api";
+import { fetchOptions, generatePattern, fetchPattern, midiDownloadUrl, midiZipDownloadUrl } from "../lib/api";
 import { startPlayback, stopPlayback } from "../lib/audio";
 import { toast } from "sonner";
+
+const ALL_LAYERS = ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"];
 
 const DEFAULT_PARAMS = {
   genre: "trap",
@@ -20,7 +22,23 @@ const DEFAULT_PARAMS = {
   humanize: true,
   swing: 0,
   creativity_mode: "balanced",
+  extended_harmony: false,
+  drums_enabled: true,
 };
+
+function getQueryId() {
+  if (typeof window === "undefined") return null;
+  const u = new URL(window.location.href);
+  return u.searchParams.get("id");
+}
+
+function setQueryId(id) {
+  if (typeof window === "undefined") return;
+  const u = new URL(window.location.href);
+  if (id) u.searchParams.set("id", id);
+  else u.searchParams.delete("id");
+  window.history.replaceState({}, "", u.toString());
+}
 
 export default function Studio() {
   const [options, setOptions] = useState(null);
@@ -29,17 +47,23 @@ export default function Studio() {
   const [generating, setGenerating] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
-  const [visibleLayers, setVisibleLayers] = useState(new Set(["chords", "main_melody", "counter_melody", "pad", "texture"]));
+  const [visibleLayers, setVisibleLayers] = useState(new Set(ALL_LAYERS));
   const [historyOpen, setHistoryOpen] = useState(false);
   const [playingNotes, setPlayingNotes] = useState({});
   const playingTimers = useRef({});
 
   useEffect(() => {
     fetchOptions().then(setOptions).catch(() => toast.error("Failed to load options"));
+    // Load pattern from ?id= if present
+    const qid = getQueryId();
+    if (qid) {
+      fetchPattern(qid)
+        .then((p) => { setPattern(p); toast.success(`Loaded shared pattern · ${p.key}`); })
+        .catch(() => { toast.error("Shared pattern not found"); setQueryId(null); });
+    }
     return () => stopPlayback();
   }, []);
 
-  // When genre changes, snap BPM to default if outside range
   useEffect(() => {
     if (!options) return;
     const g = options.genres.find((x) => x.id === params.genre);
@@ -58,6 +82,7 @@ export default function Studio() {
       if (params.key_strategy !== "specific") payload.key_name = null;
       const p = await generatePattern(payload);
       setPattern(p);
+      setQueryId(p.id);
       toast.success(`Generated · ${p.key} · ${p.bpm} BPM`);
     } catch (e) {
       toast.error("Generation failed: " + (e?.response?.data?.detail || e.message));
@@ -107,6 +132,30 @@ export default function Studio() {
     toast.success("MIDI downloaded");
   };
 
+  const onDownloadZip = () => {
+    if (!pattern) return;
+    const a = document.createElement("a");
+    a.href = midiZipDownloadUrl(pattern.id);
+    a.download = `${pattern.genre}_${pattern.key.replace(/\s/g, "_")}_${pattern.id.slice(0, 8)}_per-layer.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast.success("Per-layer .zip downloaded");
+  };
+
+  const onShare = async () => {
+    if (!pattern) return;
+    const u = new URL(window.location.href);
+    u.searchParams.set("id", pattern.id);
+    const url = u.toString();
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Share link copied to clipboard");
+    } catch (e) {
+      toast.error("Could not copy link — copy from the URL bar");
+    }
+  };
+
   const toggleLayer = (l) => {
     setVisibleLayers((prev) => {
       const next = new Set(prev);
@@ -119,7 +168,6 @@ export default function Studio() {
   return (
     <div className="h-screen w-screen flex flex-col bg-[#09090B] text-zinc-100 overflow-hidden grain-overlay" data-testid="studio-root">
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar */}
         <div className="w-[320px] flex-shrink-0">
           <ControlPanel
             options={options}
@@ -130,7 +178,6 @@ export default function Studio() {
           />
         </div>
 
-        {/* Main stage */}
         <div className="flex-1 flex flex-col min-w-0">
           <Transport
             pattern={pattern}
@@ -138,6 +185,8 @@ export default function Studio() {
             onPlay={onPlay}
             onStop={onStop}
             onDownload={onDownload}
+            onDownloadZip={onDownloadZip}
+            onShare={onShare}
             loop={loop}
             setLoop={setLoop}
             visibleLayers={visibleLayers}
@@ -152,7 +201,11 @@ export default function Studio() {
         </div>
       </div>
 
-      <HistorySheet open={historyOpen} onOpenChange={setHistoryOpen} onLoad={(p) => { stopPlayback(); setIsPlaying(false); setPattern(p); }} />
+      <HistorySheet
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        onLoad={(p) => { stopPlayback(); setIsPlaying(false); setPattern(p); setQueryId(p.id); }}
+      />
     </div>
   );
 }

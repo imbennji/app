@@ -23,11 +23,20 @@ DEGREE_QUALITY = {
 
 # Triad intervals
 CHORD_INTERVALS = {
-    "maj": [0, 4, 7],
-    "min": [0, 3, 7],
-    "dim": [0, 3, 6],
+    "maj":  [0, 4, 7],
+    "min":  [0, 3, 7],
+    "dim":  [0, 3, 6],
     "maj7": [0, 4, 7, 11],
     "min7": [0, 3, 7, 10],
+    "dom7": [0, 4, 7, 10],
+    "m7b5": [0, 3, 6, 10],
+}
+
+# When extended_harmony=True, upgrade triads to 7th chords by quality
+SEVENTH_FOR = {
+    "maj": "maj7",
+    "min": "min7",
+    "dim": "m7b5",
 }
 
 # Roman numeral -> 0-indexed scale degree
@@ -53,22 +62,37 @@ KEYS = [
     {"name": "E major", "root": "E", "scale": "major", "emotion": "bright, modern", "moods": ["happy"]},
 ]
 
-# Genre BPM ranges and groove rules
+# Genre BPM ranges and groove rules.
+# `chord_variations` is a list of (offset, duration) lists (one per bar slot).
+# The bar index modulo len(variations) selects the rhythm pattern, giving subtle
+# per-chord variation across the loop.
 GENRES = {
     "trap": {
         "bpm_range": [130, 170],
         "default_bpm": 140,
         "description": "sparse, emotional, melodic",
-        "chord_pattern": [(0, 16)],  # one chord per bar, sustained
+        "chord_pattern": [(0, 16)],
+        "chord_variations": [
+            [(0, 16)],                      # bar 1: one long sustain
+            [(0, 16)],                      # bar 2: same
+            [(0, 12), (12, 4)],             # bar 3: hit + late stab
+            [(0, 6), (6, 2), (10, 6)],      # bar 4: stutter for tension before loop
+        ],
         "melody_density": "sparse",
         "swing_default": 0.0,
-        "rhythm_grid": [0, 6, 8, 10, 14],  # 16th positions
+        "rhythm_grid": [0, 6, 8, 10, 14],
     },
     "pop": {
         "bpm_range": [90, 130],
         "default_bpm": 110,
         "description": "catchy, simple, rhythmic",
-        "chord_pattern": [(0, 8), (8, 8)],  # half notes
+        "chord_pattern": [(0, 8), (8, 8)],
+        "chord_variations": [
+            [(0, 8), (8, 8)],
+            [(0, 8), (8, 8)],
+            [(0, 8), (8, 8)],
+            [(0, 8), (8, 4), (12, 4)],      # extra hit on bar 4 for lift
+        ],
         "melody_density": "medium",
         "swing_default": 0.0,
         "rhythm_grid": [0, 2, 4, 6, 8, 10, 12, 14],
@@ -77,7 +101,13 @@ GENRES = {
         "bpm_range": [120, 130],
         "default_bpm": 124,
         "description": "repetitive, groove-based, chord-driven",
-        "chord_pattern": [(2, 2), (6, 2), (10, 2), (14, 2)],  # off-beat stabs
+        "chord_pattern": [(2, 2), (6, 2), (10, 2), (14, 2)],
+        "chord_variations": [
+            [(2, 2), (6, 2), (10, 2), (14, 2)],
+            [(2, 2), (6, 2), (10, 2), (14, 2)],
+            [(2, 2), (6, 2), (10, 2), (14, 2)],
+            [(2, 2), (6, 2), (10, 4), (14, 2)],  # slightly longer 3rd stab on bar 4
+        ],
         "melody_density": "medium",
         "swing_default": 0.08,
         "rhythm_grid": [0, 4, 6, 8, 12, 14],
@@ -86,11 +116,58 @@ GENRES = {
         "bpm_range": [120, 150],
         "default_bpm": 128,
         "description": "minimal, hypnotic, pattern-focused",
-        "chord_pattern": [(0, 4), (4, 4), (8, 4), (12, 4)],  # 1/4 stabs
+        "chord_pattern": [(0, 4), (4, 4), (8, 4), (12, 4)],
+        "chord_variations": [
+            [(0, 4), (4, 4), (8, 4), (12, 4)],
+            [(0, 4), (4, 4), (8, 4), (12, 4)],
+            [(0, 4), (4, 4), (8, 4), (12, 4)],
+            [(0, 4), (4, 4), (8, 4), (12, 2), (14, 2)],  # 16th split on last beat
+        ],
         "melody_density": "minimal",
         "swing_default": 0.0,
         "rhythm_grid": [0, 4, 8, 12],
     },
+}
+
+# Drum patterns per genre. GM drum keys: 36 kick, 38 snare, 39 clap, 42 closed-hat,
+# 46 open-hat, 49 crash. Each entry is list of (step_in_16ths, velocity).
+DRUM_PATTERNS = {
+    "trap": {
+        "kick":      [(0, 110), (6, 95), (10, 100)],
+        "snare":     [(4, 105), (12, 105)],
+        "hat":       [(0, 70), (2, 60), (4, 70), (6, 60), (7, 50), (8, 70),
+                      (10, 60), (11, 50), (11.5, 50), (12, 70), (14, 60)],
+        "open_hat":  [(14, 65)],
+    },
+    "pop": {
+        "kick":      [(0, 110), (8, 110)],
+        "snare":     [(4, 100), (12, 100)],
+        "hat":       [(0, 70), (2, 60), (4, 70), (6, 60),
+                      (8, 70), (10, 60), (12, 70), (14, 60)],
+        "open_hat":  [(14, 65)],
+    },
+    "house": {
+        "kick":      [(0, 110), (4, 110), (8, 110), (12, 110)],
+        "clap":      [(4, 100), (12, 100)],
+        "hat":       [(2, 70), (6, 70), (10, 70), (14, 70)],
+        "open_hat":  [(2, 60), (10, 60)],
+    },
+    "techno": {
+        "kick":      [(0, 115), (4, 115), (8, 115), (12, 115)],
+        "snare":     [(4, 70), (12, 70)],
+        "hat":       [(0, 60), (2, 70), (4, 60), (6, 70),
+                      (8, 60), (10, 70), (12, 60), (14, 70)],
+        "open_hat":  [(14, 75)],
+    },
+}
+
+DRUM_KEYS = {
+    "kick": 36,
+    "snare": 38,
+    "clap": 39,
+    "hat": 42,        # closed hat
+    "open_hat": 46,
+    "crash": 49,
 }
 
 # Mood -> chord progression (Roman numerals, 4 chords)
@@ -146,5 +223,11 @@ SOUND_DEFAULTS = {
         "tone": "high, sparkly",
         "texture": "fast, granular",
         "role": "movement and detail, very subtle in mix",
+    },
+    "drums": {
+        "type": "punchy genre kit",
+        "tone": "tight, punchy",
+        "texture": "percussive, sharp transients",
+        "role": "rhythmic foundation, drives the groove",
     },
 }

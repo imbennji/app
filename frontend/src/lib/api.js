@@ -36,3 +36,7 @@ export async function deletePattern(id) {
 export function midiDownloadUrl(id) {
   return `${API}/midi/${id}`;
 }
+
+export function midiZipDownloadUrl(id) {
+  return `${API}/midi-zip/${id}`;
+}

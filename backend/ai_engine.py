@@ -135,7 +135,7 @@ async def ai_sound_design(genre: str, key_name: str, mood: str, scale_type: str)
     )
     prompt = f"""Suggest sound TYPES for a {genre} track in {key_name} ({scale_type}), mood: {mood}.
 
-Output a JSON object with these exact keys: chords, main_melody, counter_melody, pad, texture.
+Output a JSON object with these exact keys: chords, main_melody, counter_melody, pad, texture, drums.
 Each value must be an object with keys: type, tone, texture, role.
 
 - "type" is the instrument/sound category (NOT a specific plugin name). Examples: "soft electric piano", "bell pluck", "warm analog pad", "shimmer arp", "soft mallet".
@@ -153,7 +153,7 @@ Return ONLY the JSON object."""
         if not isinstance(obj, dict):
             return None
         result = {}
-        for layer in ["chords", "main_melody", "counter_melody", "pad", "texture"]:
+        for layer in ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"]:
             v = obj.get(layer)
             if isinstance(v, dict) and all(k in v for k in ("type", "tone", "texture", "role")):
                 result[layer] = {k: str(v[k]) for k in ("type", "tone", "texture", "role")}

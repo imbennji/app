@@ -1,11 +1,14 @@
 import React from "react";
-import { Play, Square, Download, History as HistoryIcon, Repeat } from "lucide-react";
+import { Play, Square, Download, History as HistoryIcon, Repeat, Share2, ChevronDown, FileMusic, FileArchive } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Switch } from "./ui/switch";
 import { LAYER_COLORS, LAYER_LABELS } from "../lib/constants";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem
+} from "./ui/dropdown-menu";
 
 export default function Transport({
-  pattern, isPlaying, onPlay, onStop, onDownload,
+  pattern, isPlaying, onPlay, onStop, onDownload, onDownloadZip, onShare,
   loop, setLoop, visibleLayers, toggleLayer, onOpenHistory
 }) {
   const disabled = !pattern;
@@ -18,7 +21,7 @@ export default function Transport({
         </div>
         <div>
           <div className="font-display font-black tracking-tight text-zinc-100 text-base leading-none">MIDIFORGE</div>
-          <div className="font-mono-tech text-[9px] text-zinc-500 uppercase tracking-wider">v1.0 · daw-ready</div>
+          <div className="font-mono-tech text-[9px] text-zinc-500 uppercase tracking-wider">v1.1 · daw-ready</div>
         </div>
       </div>
 
@@ -60,7 +63,6 @@ export default function Transport({
         <Repeat size={16} strokeWidth={1.5} />
       </button>
 
-      {/* Pattern info */}
       {pattern ? (
         <div className="flex items-center gap-5 ml-2 border-l border-zinc-800 pl-5" data-testid="pattern-info">
           <Stat label="BPM" value={pattern.bpm} testid="info-bpm" />
@@ -79,7 +81,7 @@ export default function Transport({
 
       {/* Layer toggles */}
       {pattern && (
-        <div className="flex items-center gap-3" data-testid="layer-toggles">
+        <div className="flex items-center gap-3 flex-wrap" data-testid="layer-toggles">
           {Object.keys(LAYER_LABELS).map((l) => (
             <label key={l} className="flex items-center gap-1.5 cursor-pointer select-none">
               <Switch
@@ -98,26 +100,68 @@ export default function Transport({
         </div>
       )}
 
-      {/* History + Download */}
-      <button
-        data-testid="history-open-button"
-        onClick={onOpenHistory}
-        className="px-3 h-10 flex items-center gap-2 border border-zinc-800 text-zinc-300 hover:border-zinc-500 btn-tactical font-mono-tech text-xs uppercase tracking-wider rounded-tactical"
-      >
-        <HistoryIcon size={14} strokeWidth={1.5} /> History
-      </button>
-      <button
-        data-testid="download-button"
-        onClick={onDownload}
-        disabled={disabled}
-        className={cn(
-          "px-4 h-10 flex items-center gap-2 border font-mono-tech text-xs uppercase tracking-wider btn-tactical rounded-tactical",
-          "bg-cyan-400 text-black border-cyan-300 hover:bg-cyan-300",
-          disabled && "opacity-40 cursor-not-allowed"
-        )}
-      >
-        <Download size={14} strokeWidth={2} /> Download .MID
-      </button>
+      <div className="flex items-center gap-2 ml-2">
+        <button
+          data-testid="share-button"
+          onClick={onShare}
+          disabled={disabled}
+          className={cn(
+            "px-3 h-10 flex items-center gap-2 border font-mono-tech text-xs uppercase tracking-wider btn-tactical rounded-tactical",
+            "border-zinc-800 text-zinc-300 hover:border-cyan-400 hover:text-cyan-300",
+            disabled && "opacity-40 cursor-not-allowed"
+          )}
+        >
+          <Share2 size={14} strokeWidth={1.5} /> Share
+        </button>
+        <button
+          data-testid="history-open-button"
+          onClick={onOpenHistory}
+          className="px-3 h-10 flex items-center gap-2 border border-zinc-800 text-zinc-300 hover:border-zinc-500 btn-tactical font-mono-tech text-xs uppercase tracking-wider rounded-tactical"
+        >
+          <HistoryIcon size={14} strokeWidth={1.5} /> History
+        </button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              data-testid="download-menu-button"
+              disabled={disabled}
+              className={cn(
+                "px-4 h-10 flex items-center gap-2 border font-mono-tech text-xs uppercase tracking-wider btn-tactical rounded-tactical",
+                "bg-cyan-400 text-black border-cyan-300 hover:bg-cyan-300",
+                disabled && "opacity-40 cursor-not-allowed"
+              )}
+            >
+              <Download size={14} strokeWidth={2} /> Download
+              <ChevronDown size={12} strokeWidth={2} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="bg-[#121214] border-zinc-800">
+            <DropdownMenuItem
+              data-testid="download-combined"
+              onClick={onDownload}
+              className="cursor-pointer focus:bg-zinc-800/60"
+            >
+              <FileMusic size={14} strokeWidth={1.5} className="mr-2 text-cyan-300" />
+              <div>
+                <div className="font-mono-tech text-xs">Combined .mid</div>
+                <div className="font-mono-tech text-[10px] text-zinc-500">FL Studio · drag-once</div>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="download-zip"
+              onClick={onDownloadZip}
+              className="cursor-pointer focus:bg-zinc-800/60"
+            >
+              <FileArchive size={14} strokeWidth={1.5} className="mr-2 text-orange-300" />
+              <div>
+                <div className="font-mono-tech text-xs">Per-Layer .zip</div>
+                <div className="font-mono-tech text-[10px] text-zinc-500">Ableton/Logic · one .mid per layer</div>
+              </div>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   );
 }

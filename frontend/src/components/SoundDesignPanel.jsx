@@ -1,6 +1,6 @@
 import React from "react";
 import { LAYER_COLORS, LAYER_LABELS } from "../lib/constants";
-import { Music2, Mic, Layers, AudioLines, Sparkles } from "lucide-react";
+import { Music2, Mic, Layers, AudioLines, Sparkles, Drum } from "lucide-react";
 
 const ICONS = {
   chords: Music2,
@@ -8,12 +8,13 @@ const ICONS = {
   counter_melody: Mic,
   pad: Layers,
   texture: Sparkles,
+  drums: Drum,
 };
 
 export default function SoundDesignPanel({ pattern }) {
   if (!pattern) return null;
   const sd = pattern.sound_design || {};
-  const order = ["chords", "main_melody", "counter_melody", "pad", "texture"];
+  const order = ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"];
 
   return (
     <div className="border-t border-zinc-800/70 bg-[#0c0c0e] px-5 py-4" data-testid="sound-design-panel">
@@ -23,7 +24,7 @@ export default function SoundDesignPanel({ pattern }) {
           Suggested instrument types · plug into any synth/sampler
         </p>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
         {order.map((layer) => {
           const Icon = ICONS[layer];
           const data = sd[layer] || { type: "—", tone: "—", texture: "—", role: "—" };

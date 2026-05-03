@@ -157,6 +157,29 @@ export default function ControlPanel({
             </button>
           ))}
         </div>
+
+        <div className="flex items-center justify-between pt-1">
+          <div>
+            <FieldLabel>7th Chords</FieldLabel>
+            <div className="text-[9px] text-zinc-600 font-mono-tech uppercase">extended harmony</div>
+          </div>
+          <Switch
+            data-testid="extended-harmony-switch"
+            checked={params.extended_harmony}
+            onCheckedChange={(v) => update("extended_harmony", v)}
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <div>
+            <FieldLabel>Drums</FieldLabel>
+            <div className="text-[9px] text-zinc-600 font-mono-tech uppercase">groove-matched kit</div>
+          </div>
+          <Switch
+            data-testid="drums-switch"
+            checked={params.drums_enabled}
+            onCheckedChange={(v) => update("drums_enabled", v)}
+          />
+        </div>
       </Section>
 
       {/* Creativity Mode */}

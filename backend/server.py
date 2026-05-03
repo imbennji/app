@@ -20,11 +20,11 @@ from data import (
 from music_engine import (
     root_to_midi, chord_from_roman, smooth_progression,
     build_chord_layer, build_pad_layer, build_main_melody_rule,
-    build_counter_melody_rule, build_texture_layer,
+    build_counter_melody_rule, build_texture_layer, build_drum_layer,
     humanize_notes, apply_swing,
     find_key_by_name, pick_key_by_mood, random_key, pick_progression,
 )
-from midi_builder import build_midi
+from midi_builder import build_midi, build_zip_per_layer
 from ai_engine import ai_main_melody, ai_counter_melody, ai_sound_design
 
 
@@ -54,6 +54,8 @@ class GenerateRequest(BaseModel):
     creativity_mode: str = "balanced"
     layers_enabled: Optional[List[str]] = None
     key_strategy: str = "specific"
+    extended_harmony: bool = False     # 7th chords instead of triads
+    drums_enabled: bool = True          # add drum layer matching genre groove
 
 
 @api_router.get("/")
@@ -109,14 +111,20 @@ async def generate(req: GenerateRequest):
 
     roman_prog = pick_progression(key["scale"], req.mood)
     key_root_midi = root_to_midi(key["root"], octave=3)
-    chord_objs = [chord_from_roman(r, key_root_midi, key["scale"]) for r in roman_prog]
+    chord_objs = [
+        chord_from_roman(r, key_root_midi, key["scale"], extended=req.extended_harmony)
+        for r in roman_prog
+    ]
     chord_objs = smooth_progression(chord_objs)
 
-    enabled = set(req.layers_enabled or ["chords", "main_melody", "counter_melody", "pad", "texture"])
+    enabled = set(req.layers_enabled or ["chords", "main_melody", "counter_melody", "pad", "texture", "drums"])
+    if not req.drums_enabled:
+        enabled.discard("drums")
 
     chord_notes, chord_events = build_chord_layer(chord_objs, req.bars, req.genre)
     pad_notes = build_pad_layer(chord_objs, req.bars)
     texture_notes = build_texture_layer(chord_objs, req.bars)
+    drum_notes = build_drum_layer(req.genre, req.bars) if req.drums_enabled else []
 
     scale_pcs_list = _scale_pcs(key["root"], key["scale"])
     chord_top = max(c["midi_notes"][-1] for c in chord_objs)
@@ -159,6 +167,7 @@ async def generate(req: GenerateRequest):
         "counter_melody": counter_notes if "counter_melody" in enabled else [],
         "pad": pad_notes if "pad" in enabled else [],
         "texture": texture_notes if "texture" in enabled else [],
+        "drums": drum_notes if "drums" in enabled else [],
     }
 
     if swing > 0:
@@ -181,6 +190,8 @@ async def generate(req: GenerateRequest):
         "humanize": req.humanize,
         "swing": swing,
         "creativity_mode": req.creativity_mode,
+        "extended_harmony": req.extended_harmony,
+        "drums_enabled": req.drums_enabled,
         "progression_roman": roman_prog,
         "chords": [
             {"name": c["name"], "degree": c["degree"], "midi_notes": c["midi_notes"], "bar": i}
@@ -230,6 +241,21 @@ async def download_midi(pattern_id: str):
     return Response(
         content=midi_bytes,
         media_type="audio/midi",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@api_router.get("/midi-zip/{pattern_id}")
+async def download_zip(pattern_id: str):
+    """Per-layer .mid files inside a zip (Ableton/Logic-friendly workflow)."""
+    doc = await db.patterns.find_one({"id": pattern_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Not found")
+    zip_bytes = build_zip_per_layer(doc)
+    safe_name = f"{doc['genre']}_{doc['key'].replace(' ', '_')}_{pattern_id[:8]}_per-layer.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
 

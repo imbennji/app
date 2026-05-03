@@ -1,18 +1,19 @@
 """Build standard MIDI files using mido."""
 from io import BytesIO
 import base64
-import mido
+import zipfile
 from mido import Message, MidiFile, MidiTrack, MetaMessage, bpm2tempo
 
 TICKS_PER_BEAT = 480
 TICKS_PER_16TH = TICKS_PER_BEAT // 4  # 120
 
 LAYER_PROGRAMS = {
-    "chords": 4,         # Electric Piano 1
-    "main_melody": 80,   # Lead 1 (square)
-    "counter_melody": 11, # Vibraphone
-    "pad": 89,           # Pad 2 (warm)
-    "texture": 98,       # FX 3 (crystal)
+    "chords": 4,           # Electric Piano 1
+    "main_melody": 80,     # Lead 1 (square)
+    "counter_melody": 11,  # Vibraphone
+    "pad": 89,             # Pad 2 (warm)
+    "texture": 98,         # FX 3 (crystal)
+    "drums": 0,            # ignored on channel 9
 }
 
 LAYER_CHANNELS = {
@@ -21,13 +22,12 @@ LAYER_CHANNELS = {
     "counter_melody": 2,
     "pad": 3,
     "texture": 4,
+    "drums": 9,            # GM percussion channel
 }
 
 
 def _events_from_notes(notes):
-    """notes: list of {midi, start, duration, velocity} (positions in 16ths)
-    Returns sorted list of (tick, type, channel, note, velocity).
-    """
+    """notes: list of {midi, start, duration, velocity}. Returns sorted events."""
     events = []
     for n in notes:
         start_tick = int(n["start"] * TICKS_PER_16TH)
@@ -38,29 +38,66 @@ def _events_from_notes(notes):
     return events
 
 
+def _add_meta(track, bpm: int, name: str):
+    track.append(MetaMessage("set_tempo", tempo=bpm2tempo(bpm), time=0))
+    track.append(MetaMessage("time_signature", numerator=4, denominator=4, time=0))
+    track.append(MetaMessage("track_name", name=name, time=0))
+
+
+def _layer_to_track(layer_name: str, notes, include_program: bool = True):
+    """Render a layer's notes into a fresh MidiTrack."""
+    track = MidiTrack()
+    ch = LAYER_CHANNELS.get(layer_name, 0)
+    track.append(MetaMessage("track_name", name=layer_name, time=0))
+    if include_program and ch != 9:
+        program = LAYER_PROGRAMS.get(layer_name, 0)
+        track.append(Message("program_change", channel=ch, program=program, time=0))
+
+    events = _events_from_notes(notes)
+    last_tick = 0
+    for tick, etype, note, vel in events:
+        delta = tick - last_tick
+        if etype == "on":
+            track.append(Message("note_on", channel=ch, note=note, velocity=vel, time=delta))
+        else:
+            track.append(Message("note_off", channel=ch, note=note, velocity=0, time=delta))
+        last_tick = tick
+    return track
+
+
 def build_midi(pattern):
-    """Build a multi-track MIDI file from a pattern dict.
-    Returns base64-encoded MIDI bytes.
-    """
+    """Combined multi-track MIDI (drag once, all instruments). Returns base64 bytes."""
     mid = MidiFile(ticks_per_beat=TICKS_PER_BEAT)
 
-    # Tempo track
     tempo_track = MidiTrack()
     mid.tracks.append(tempo_track)
-    tempo_track.append(MetaMessage("set_tempo", tempo=bpm2tempo(pattern["bpm"]), time=0))
-    tempo_track.append(MetaMessage("time_signature", numerator=4, denominator=4, time=0))
-    tempo_track.append(MetaMessage("track_name", name=f"{pattern['key']} {pattern['genre']}", time=0))
+    _add_meta(tempo_track, pattern["bpm"], f"{pattern['key']} {pattern['genre']}")
 
-    # Per-layer tracks
     for layer_name, notes in pattern["layers"].items():
         if not notes:
             continue
+        mid.tracks.append(_layer_to_track(layer_name, notes))
+
+    buf = BytesIO()
+    mid.save(file=buf)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def build_layer_midi(pattern, layer_name: str):
+    """Single-layer MIDI bytes (for per-layer/Ableton workflow)."""
+    notes = pattern["layers"].get(layer_name, [])
+    mid = MidiFile(ticks_per_beat=TICKS_PER_BEAT)
+    tempo_track = MidiTrack()
+    mid.tracks.append(tempo_track)
+    _add_meta(tempo_track, pattern["bpm"], f"{layer_name} - {pattern['key']}")
+    if notes:
+        # On a single-layer file, use channel 0 (or 9 for drums) and add program change
         track = MidiTrack()
-        mid.tracks.append(track)
-        ch = LAYER_CHANNELS.get(layer_name, 0)
-        program = LAYER_PROGRAMS.get(layer_name, 0)
+        ch = 9 if layer_name == "drums" else 0
         track.append(MetaMessage("track_name", name=layer_name, time=0))
-        track.append(Message("program_change", channel=ch, program=program, time=0))
+        if ch != 9:
+            program = LAYER_PROGRAMS.get(layer_name, 0)
+            track.append(Message("program_change", channel=ch, program=program, time=0))
 
         events = _events_from_notes(notes)
         last_tick = 0
@@ -71,7 +108,23 @@ def build_midi(pattern):
             else:
                 track.append(Message("note_off", channel=ch, note=note, velocity=0, time=delta))
             last_tick = tick
-
+        mid.tracks.append(track)
     buf = BytesIO()
     mid.save(file=buf)
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    return buf.getvalue()
+
+
+def build_zip_per_layer(pattern):
+    """Zip with one .mid per non-empty layer. Returns raw bytes (not base64)."""
+    buf = BytesIO()
+    safe_key = pattern["key"].replace(" ", "_")
+    base = f"{pattern['genre']}_{safe_key}_{pattern['id'][:8]}"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for layer_name, notes in pattern["layers"].items():
+            if not notes:
+                continue
+            zf.writestr(f"{base}/{layer_name}.mid", build_layer_midi(pattern, layer_name))
+        # Always include the combined file too
+        combined = base64.b64decode(pattern["midi_base64"])
+        zf.writestr(f"{base}/{base}_combined.mid", combined)
+    return buf.getvalue()

@@ -4,6 +4,7 @@ export const LAYER_COLORS = {
   counter_melody: "#A855F7",
   pad:            "#F97316",
   texture:        "#EAB308",
+  drums:          "#EF4444",
 };
 
 export const LAYER_LABELS = {
@@ -12,9 +13,10 @@ export const LAYER_LABELS = {
   counter_melody: "Counter",
   pad:            "Pad",
   texture:        "Texture",
+  drums:          "Drums",
 };
 
-export const LAYER_ORDER = ["main_melody", "counter_melody", "chords", "pad", "texture"];
+export const LAYER_ORDER = ["main_melody", "counter_melody", "chords", "pad", "texture", "drums"];
 
 const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 export function midiToName(m) {

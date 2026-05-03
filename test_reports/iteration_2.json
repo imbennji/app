@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 2 of MIDIFORGE: full test coverage of 3 new feature groups (7th chords via extended_harmony, genre-matched drum layer, shareable URLs + DAW per-layer .zip export). Backend: 12/12 pytest tests PASSED on /app/backend/tests/test_iter2_features.py + 21/21 (updated) regression tests on test_midi_api.py. Verified: extended_harmony=true returns 4-note 7th chords (Cmaj7/Dm7/Em7/Fmaj7/G7/Am7/Bm7b5 in C major; F#m7/Bm7/A7 etc. in F# minor), extended_harmony=false returns 3-note triads; drums_enabled=true populates house with 4-on-floor kick (36) + clap (39) + hat (42) + open_hat (46), all pitches restricted to GM percussion set {36,38,39,42,46,49}; drums_enabled=false yields empty drums array; drum notes appear on MIDI channel 9 (GM percussion) in both combined /api/midi and per-layer /api/midi-zip; /api/midi-zip produces a valid zip parsed by python zipfile containing chords/main_melody/counter_melody/pad/texture/drums individual .mid files plus a combined .mid, each parseable by mido; zip excludes drums.mid when drums_enabled=false; /api/midi-zip/{unknown} returns 404; per-chord rhythm variation confirmed in house genre (bar 4 rhythm != bar 1). Response fields extended_harmony + drums_enabled are present. Sound-design includes 6 layers (drums card with type/tone/texture/role). Frontend Playwright: 10/10 flows PASSED - studio loads; extended-harmony-switch + drums-switch toggle state via aria-checked; after generating a pattern with 7th chords enabled, chord cards display 7th names like Dm7/A#maj7/Gm7/A7; URL is auto-updated with ?id=<uuid> after generate; sound-design panel renders 6 cards including sd-drums; piano roll renders drum notes (54+ in house 4-bar); layer-toggle-drums hides them all; share-button copies complete URL containing ?id=<pattern-id> to clipboard; download dropdown opens with download-combined + download-zip, both trigger actual downloads (.mid and .zip with correct filenames); fresh navigation to /?id=<existing_id> auto-loads pattern and populates BPM/key/chords without clicking generate; toggling drums-switch off + generate yields 0 drum notes in piano roll while other layers remain.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter2_features.py",
+    "/app/backend/tests/test_midi_api.py",
+    "/app/test_reports/pytest/iter2_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py:120-122 correctly respects layers_enabled list AND drums_enabled flag (discards drums from enabled set if drums_enabled=false). Clean.",
+    "music_engine.chord_from_roman: extended=True upgrades V maj -> dom7, and maps maj/min/dim -> maj7/min7/m7b5 via SEVENTH_FOR. Dominant-7 on V is musically correct.",
+    "music_engine.build_chord_layer now reads genres[g].chord_variations (falls back to chord_pattern). bar index modulo len(variations) gives per-bar rhythm variation. Confirmed bar4 differs from bar1 in house.",
+    "music_engine.build_drum_layer: uses GM-compliant keys (36/38/39/42/46/49) and adds a last-bar hat roll (13..15.5 every 1/8). Good musical touch.",
+    "midi_builder.py: drums routed to MIDI channel 9 in both combined build_midi and build_layer_midi paths. program_change skipped on channel 9 as required by GM.",
+    "midi_builder.build_zip_per_layer: always appends combined file AND excludes empty layers (so drums.mid absent when drums_enabled=false). Matches DAW expectations.",
+    "Studio.jsx onShare: uses navigator.clipboard.writeText with a reasonable toast-based fallback. Verified works with granted permission.",
+    "Studio.jsx useEffect on mount: correctly reads ?id= from URL and calls fetchPattern(id). Clears query param on 404. Verified auto-load.",
+    "Studio.jsx setQueryId(p.id) after generate keeps URL in sync. Verified.",
+    "(LOW - carried over from iter 1) HistorySheet.jsx still nests <button> inside <button>; unrelated to iter2."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter2_features.py (new - 12 pytest tests for iter2 features)",
+    "/app/backend/tests/test_midi_api.py (1-line fix: regression assert now expects 6 layers including drums, was 5)"
+  ],
+  "success_rate": {
+    "backend": "100% (12/12 iter2 + 21/21 regression)",
+    "frontend": "100% (10/10 iter2 flows)"
+  },
+  "test_credentials": "N/A - no auth in this app",
+  "seed_data_creation": "Tests created ~12 additional patterns (trap/house/techno across extended_harmony on/off and drums on/off). Left in Mongo for future iterations.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 2 has 100% pass rate on both backend (33 pytest tests total) and frontend (10 Playwright flows). The features work end-to-end: 7th chords toggle -> 4-note chord cards + 4-note midi_notes in API + musically correct 7th names (dominant-7 on V, m7b5 on vii°); drums switch -> GM channel-9 notes 36/38/39/42/46/49 with genre-specific grooves (house 4-on-floor kick+clap, trap triplet hats, techno driving kick, pop backbeat); shareable URLs via ?id=<uuid> with clipboard copy + auto-load on mount; DAW exports via /api/midi (combined channel-routed .mid) and /api/midi-zip (per-layer + combined .mid inside .zip). No known bugs in iter2 scope. Carried-over LOW-priority items from iter1 (nested button in HistorySheet, missing DialogDescription) are cosmetic only and unrelated to iter2. Test files at /app/backend/tests/test_iter2_features.py + test_midi_api.py can be rerun via REACT_APP_BACKEND_URL=<url> pytest backend/tests/ -v.",
+  "rca of the issue": "No issues found in iter2 scope."
+}
