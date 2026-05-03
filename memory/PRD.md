@@ -10,6 +10,15 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
 ## Implemented (Feb 03, 2026 — v1.6)
+### Iteration 8 — Code review fixes
+- **`server.py:generate()` refactor** — split into 5 single-responsibility helpers: `_build_progression`, `_build_rule_layers`, `_build_melodies` (async), `_build_sound_design` (async), `_assemble_layers`. Same response shape, behaviourally identical, much easier to test/extend.
+- **`audio.js` console cleanup** — added `const debug = process.env.NODE_ENV === 'development' ? console.debug : () => {}` shim; replaced all 8 `console.debug` calls. Production bundle has them stripped at build time by CRA.
+- **React key fixes** — PianoRoll note keys/testids changed from `note-{layer}-{idx}` to stable `note-{layer}-{midi}-{start}`. Wiki Table component derives row key from row content + cell key from header name. Zero React duplicate-key warnings.
+- **`use-toast.js` dep fix** — `useEffect` deps changed from `[state]` (would re-subscribe every render) to `[]` (correct mount-only listener registration).
+- **Wiki scroll-spy** — explicit `eslint-disable react-hooks/exhaustive-deps` comment added (mount-only effect, SECTIONS is module constant).
+- **Skipped (with rationale)**: `random→secrets` migration (the engine deliberately uses `random` for musical reproducibility — no security need); `Studio.jsx`/`PianoRoll.jsx`/`Transport.jsx`/`audio.js` size refactors (P2 backlog, no current bug, scope-heavy).
+- New regression tests: `/app/backend/tests/test_iter8_refactor.py` (4 tests) + 21 iter6 drum tests still green = 25/25.
+
 ### Iteration 7 — Drum Stability System + Wiki page
 - **Drum Stability System** (full rewrite of `GENRE_DRUM_RULES` + `_gen_*` helpers in `data.py` / `music_engine.py`):
   - **Locked base patterns** per genre — kicks, snare/clap, hats, open hats locked to fixed positions; variation only modifies AROUND the locked base (no random rewrites).
