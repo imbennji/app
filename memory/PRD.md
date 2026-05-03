@@ -9,7 +9,14 @@ Build a MIDI melody and chord progression generator for modern music producers. 
 - **MIDI**: `mido` library (real .mid files, multi-track)
 - **Frontend**: React 19 + Tailwind + shadcn/ui + Tone.js (audio preview)
 
-## Implemented (Feb 03, 2026 — v1.1)
+## Implemented (Feb 03, 2026 — v1.2)
+### Iteration 3 features
+- **Rap genre** — BPM 70-100 (default 88), sparse head-nodding feel, 808-driven low end, hat rolls
+- **Accurate drum patterns per genre** — kick, snare/clap (genre-specific), closed hat with 1/32 rolls (fractional steps), open hat, perc/rim, 808 sub-bass following chord roots
+- **Pitched 808 sub-bass** — drum_role="808" notes are pitched (chord-root C1-B1 range); split onto MIDI channel 5 (Synth Bass program 38) in combined export, separate `bass_808.mid` in per-layer zip
+- **Realistic Tone.js synths** — FMSynth electric piano (chords) + chorus, AMSynth bell-pluck lead (main melody) + ping-pong delay, fat-saw lush pad (pad) + reverb, FMSynth shimmer (texture) + feedback delay, MonoSynth sub-bass (808), layered snare body+noise, dedicated cowbell perc; master limiter + reverb send
+- **Remix Layer feature** — `POST /api/remix/{id}` regenerates ONE layer (main_melody / counter_melody / chords / drums) keeping rest intact; refresh-icon UI buttons next to each remixable layer in transport bar; remix-chords cascades to pad/texture/drums
+
 ### Iteration 2 features
 - **7th-chord toggle (`extended_harmony`)** — upgrades triads to maj7/min7/dom7/m7b5 (dominant-7 on V, m7b5 on vii°)
 - **Per-chord rhythmic variation** — each genre has `chord_variations` array; bar 4 differs subtly from bars 1-3 for tension before loop
